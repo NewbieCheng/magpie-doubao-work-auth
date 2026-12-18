@@ -110,7 +110,7 @@ export class AcpClient {
   async #start() {
     if (!this.exe) {
       throw new ProviderError(
-        '没找到豆包 CLI。装好后 ACP 模式的模型才会出现：npm i -g @bytedance/doubao-cli，或者用 DOUBAO_CLI_PATH 指定可执行文件路径。',
+        '没找到豆包 CLI。请安装 npm i -g @bytedance/doubao-cli，或者用 DOUBAO_CLI_PATH 指定可执行文件路径。',
         503, 'acp_cli_missing',
       )
     }
@@ -153,11 +153,11 @@ export class AcpClient {
     try {
       const info = await this.request('initialize', {
         protocolVersion: 1,
-        clientInfo: { name: 'dsh-doubao-work', version: '0.4.1' },
+        clientInfo: { name: 'dsh-doubao-work', version: '0.4.2' },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       }, START_TIMEOUT_MS)
 
-      if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError('ACP 握手失败或协议版本不兼容。', 502, 'acp_protocol_error')
+      if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError('CLI 握手失败或协议版本不兼容。', 502, 'acp_protocol_error')
       this.initialized = true
       this.agentInfo = info?.agentInfo ?? null
       this.capabilities = info?.agentCapabilities ?? {}
@@ -317,7 +317,7 @@ export class AcpClient {
   /** 复活一个已有会话。跨进程可用（实测过）。 */
   async loadSession(sessionId, cwd = this.cwd, options = {}) {
     await this.ensureStarted()
-    if (!this.capabilities?.loadSession) throw new ProviderError('CLI 不支持恢复 ACP 会话。', 400, 'acp_load_unsupported')
+    if (!this.capabilities?.loadSession) throw new ProviderError('CLI 不支持恢复会话。', 400, 'acp_load_unsupported')
     return this.request('session/load', {
       sessionId,
       cwd: cwd || process.cwd(),
@@ -395,7 +395,7 @@ export function translateAcpError(error) {
   if (/Authentication required/i.test(message)) {
     return Object.assign(
       new ProviderError(
-        '豆包 CLI 还没登录。在终端运行 doubao login 扫码后重试（ACP 走 CLI 自己的登录，和网页端 Cookie 不通用）。',
+        '豆包 CLI 还没登录。请在豆包工作「开始」页扫码登录 CLI 后重试。',
         401, 'acp_login_required',
       ),
       { acpCode: code },

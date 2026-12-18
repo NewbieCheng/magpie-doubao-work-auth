@@ -740,6 +740,17 @@
 }
 .dbw-models-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; color: var(--dbw-text-2); font-size: 11.5px; }
 .dbw-models-summary strong { color: var(--dbw-text); font-weight: 620; font-variant-numeric: tabular-nums; }
+.dbw-card.dbw-channels { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr)); gap:16px 32px; margin-bottom:14px; }
+.dbw-channels > div, .dbw-batch, .dbw-pick { display:flex; align-items:center; gap:12px; }
+.dbw-channels > div { justify-content:space-between; }
+.dbw-channels small { display:block; color:var(--dbw-text-2); font-size:12px; margin-top:3px; }
+.dbw-batch { flex-wrap:wrap; margin:0 0 16px; gap:8px; color:var(--dbw-text-2); font-size:12px; }
+.dbw-batch label { display:flex; gap:6px; align-items:center; cursor:pointer; margin-left:6px; }
+.dbw-batch span { margin-right:auto; font-variant-numeric:tabular-nums; }
+.dbw-batch button[aria-pressed=true] { color:var(--dbw-accent); border-color:currentColor; }
+.dbw-batch input, .dbw-pick > input { accent-color:var(--dbw-accent); margin:0; width:15px; height:15px; cursor:pointer; flex:none; }
+.dbw-pick { padding-left:18px; gap:0; }
+.dbw-pick .dbw-model-row { flex:1; min-width:0; padding-left:12px; }
 .dbw-model-list { margin: 0 -20px; border-top: 1px solid var(--dbw-border); }
 .dbw-model-row {
   display: flex;

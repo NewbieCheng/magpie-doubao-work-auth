@@ -1,11 +1,11 @@
-In the **Overview** section below, click **扫码登录豆包** (sign in with QR code) and scan the QR code in the Doubao login window with the Doubao app, or follow the phone sign-in prompts. The window closes automatically after login and this page then shows the account, live point quota and model catalog. This page shares its controls with **Settings → Doubao Work**. To use **· ACP** local models, also install and sign in to the official Doubao CLI (below).
+In the **Overview** section below, click **扫码登录豆包** (sign in with QR code) and scan the QR code in the Doubao login window with the Doubao app, or follow the phone sign-in prompts. The window closes automatically after login and this page then shows the account, live point quota and model catalog. This page shares its controls with **Settings → Doubao Work**. To use **· CLI** local models, also install and sign in to the official Doubao CLI (below).
 
 ![Doubao Work settings: overview, account, quota and sign-in](images/overview.png)
 
 ### Three tabs
 
 - **Overview** — sign in or switch accounts, view the account and masked UID, subscription and promotional quota progress with reset times, read-only daily check-in status, and quick links to commonly used models.
-- **Models** — browse and search the account's live model catalog (Doubao, DeepSeek, Kimi, GLM and more), rates and supported reasoning levels. The catalog comes from Doubao Work's live response after sign-in, refreshes automatically every 5 minutes, and never mixes in a hardcoded fallback list; nothing is listed before sign-in. Switches hide models from the **Doubao Work** group in DSH's model picker. Use **Adjust length** on any model to customize its context window and maximum output (`max_tokens`); DSH immediately applies the new budget and can reset to upstream defaults.
+- **Models** — browse and search the account's live model catalog (Doubao, DeepSeek, Kimi, GLM and more), rates and supported reasoning levels. The catalog comes from Doubao Work's live response after sign-in, refreshes automatically every 5 minutes, and never mixes in a hardcoded fallback list; nothing is listed before sign-in. Switches disable models in the **Doubao Work** group in DSH's model picker. Use **Adjust length** on any model to customize its context window and maximum output (web `max_tokens`; CLI soft budget); DSH immediately applies the new budget and can reset to upstream defaults.
 - **About** — capabilities, credential storage and known limitations.
 
 ### Sign-in methods
@@ -15,16 +15,16 @@ In the **Overview** section below, click **扫码登录豆包** (sign in with QR
 3. **Import from this computer's browser** — read a logged-in Chrome / Edge profile with remote debugging enabled on ports 9222–9225.
 4. **Import from the Doubao desktop app** — read the local Doubao Work client session.
 
-### Local ACP models (Doubao CLI)
+### Local CLI models (Doubao CLI)
 
-The plugin incorporates the upstream `next` branch's second transport: models suffixed **· ACP** (IDs starting with `acp-`) run through the official local Doubao CLI (`@bytedance/doubao-cli`). They **can read and write files in your project and run commands locally**, unlike web models that run in Doubao's cloud sandbox.
+The plugin incorporates the upstream `next` branch's second transport: models suffixed **· CLI** (IDs starting with `acp-`) run through the official local Doubao CLI (`@bytedance/doubao-cli`). They **can read and write files in your project and run commands locally**, unlike web models that run in Doubao's cloud sandbox.
 
 ```sh
 npm i -g @bytedance/doubao-cli
 doubao login
 ```
 
-Scan the official CLI QR code in settings or verify a terminal login. Select a text-only `· ACP` model and effort. DSH tools (experimental) accept only new proposals. In optional CLI tool mode, full access with no prompts grants CLI requests; restricted sessions use DSH tools. CLI operations that do not request approval are not sandboxed by this plugin. Use trusted projects only.
+Scan the official CLI QR code in settings or verify a terminal login. Select a text-only `· CLI` model and effort. DSH tools (experimental) accept only new proposals. In optional CLI tool mode, full access with no prompts grants CLI requests; restricted sessions use DSH tools. CLI operations that do not request approval are not sandboxed by this plugin. Use trusted projects only.
 
 ### Using it in a conversation
 

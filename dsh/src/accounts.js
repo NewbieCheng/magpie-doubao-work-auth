@@ -201,6 +201,9 @@ export class AccountManager {
       : []
     this.settings = {
       toolMode: settings?.toolMode === 'cli' ? 'cli' : 'dsh',
+      channels: { cli: settings?.channels?.cli !== false, web: settings?.channels?.web !== false },
+      disabledAccounts: Array.isArray(settings?.disabledAccounts) ? settings.disabledAccounts.filter(x => typeof x === 'string') : [],
+      hiddenByAccount: { ...settings?.hiddenByAccount },
       hiddenModels: hidden,
       modelOverrides: sanitizeModelOverrides(settings?.modelOverrides),
     }
@@ -226,11 +229,37 @@ export class AccountManager {
   // ---------------------------------------------------------------- account
 
   getPublicAccount() {
-    return this.account ? { ...this.account } : null
+    return this.account ? { ...this.account, enabled: !this.settings.disabledAccounts.includes(this.account.uid) } : null
   }
 
   publicAccounts() {
-    return [...this.accounts.values()].sort((a, b) => b.savedAt - a.savedAt).map(account => ({ ...account }))
+    return [...this.accounts.values()].sort((a, b) => b.savedAt - a.savedAt).map(account => ({ ...account, enabled: !this.settings.disabledAccounts.includes(account.uid) }))
+  }
+
+  channelEnabled(channel) {
+    return this.settings?.channels?.[channel] !== false && (channel !== 'web' || !this.settings?.disabledAccounts?.includes(this.account?.uid))
+  }
+
+  setAccess(channel, enabled, uid) {
+    return this._mutate(async () => {
+      if (typeof enabled !== 'boolean' || !['cli', 'web', 'account'].includes(channel)) return { ok: false, error: '无效的接入设置。' }
+      const next = { ...this.settings }
+      if (channel === 'account') {
+        if (!this.accounts.has(uid)) return { ok: false, error: '未找到网页账号。' }
+        const disabled = new Set(next.disabledAccounts)
+        if (enabled) disabled.delete(uid)
+        else disabled.add(uid)
+        next.disabledAccounts = [...disabled]
+      } else next.channels = { ...next.channels, [channel]: enabled }
+      await atomicWriteJson(settingsFile(), next)
+      this.settings = next
+      if (channel === 'cli' && !enabled) this.acp?.reset?.()
+      if (channel !== 'account' || uid === this.account?.uid) {
+        await this.clearSession()
+        this.onModelsChanged()
+      }
+      return { ok: true }
+    })
   }
 
   _mutate(operation) {
@@ -300,6 +329,7 @@ export class AccountManager {
     return this._mutate(async () => {
       const target = this.accounts.get(uid)
       if (!target) return { ok: false, error: '未找到已保存的网页账号。' }
+      if (this.settings.disabledAccounts.includes(uid)) return { ok: false, error: '请先启用该账号。' }
       await this.cancelLogin()
       if (this.account?.uid !== uid) await this.setAccount(target)
       this.setLoginState({ phase: 'idle' })
@@ -321,7 +351,8 @@ export class AccountManager {
       // Never keep a removed account's live session if the metadata write fails.
       this.account = null
       await this.clearSession()
-      await this.setAccount(this.publicAccounts()[0] ?? null)
+      const remaining = this.publicAccounts()
+      await this.setAccount(remaining.find(a => a.enabled) ?? remaining[0] ?? null)
       this.setLoginState({ phase: 'idle' })
     }
     return { ok: true, account: this.getPublicAccount(), accounts: this.publicAccounts() }
@@ -339,6 +370,7 @@ export class AccountManager {
 
   async getSession(signal) {
     await this.ensureReady()
+    if (!this.channelEnabled('web')) throw new ProviderError('网页通道或当前账号已禁用。', 403, 'channel_disabled')
     if (!this.account?.uid) {
       throw new ProviderError('请先登录豆包工作账号。', 401, 'sign_in_required', { signIn: 'expired' })
     }
@@ -693,7 +725,19 @@ export class AccountManager {
   // ---------------------------------------------------------------- models
 
   hiddenSet() {
-    return new Set(this.settings?.hiddenModels ?? [])
+    const ids = new Set(this.settings?.hiddenModels ?? [])
+    for (const cli of [false, true]) {
+      const scoped = this.settings?.hiddenByAccount?.[this.scopeKey(cli)]
+      if (!Array.isArray(scoped)) continue
+      for (const id of ids) if (id.startsWith('acp-') === cli) ids.delete(id)
+      for (const id of scoped) ids.add(id)
+    }
+    return ids
+  }
+
+  scopeKey(cli) {
+    const id = cli ? this.acp?.cli?.identity : this.account?.uid
+    return id ? `${cli ? 'cli' : 'web'}:${id}` : ''
   }
 
   _publicModel(id, model, hiddenSet) {
@@ -707,7 +751,7 @@ export class AccountManager {
     const defaultContextWindow = Number((transport === 'acp' ? model.context : mapped?.limit?.context) || model.context || 256_000)
     const override = this.settings?.modelOverrides?.[id] || {}
     const contextWindow = override.contextWindow ?? defaultContextWindow
-    const maxTokens = transport === 'acp' ? undefined : override.maxTokens
+    const maxTokens = override.maxTokens
     return {
       id,
       name: model.name || id,
@@ -750,7 +794,7 @@ export class AccountManager {
       try {
         let webCatalog = new Map()
         let webWarning = ''
-        if (this.hasAccount()) {
+        if (this.hasAccount() && this.channelEnabled('web')) {
           try {
             const session = await this.getSession(signal)
             const catalog = await session.models(signal, force)
@@ -778,7 +822,7 @@ export class AccountManager {
         // 本地豆包 CLI 的 ACP 模型：只依赖本机 CLI 的登录状态，与网页账号互相独立。
         const acpCatalog = new Map()
         let acpWarning = ''
-        if (this.acp) {
+        if (this.acp && this.channelEnabled('cli')) {
           try {
             const rawList = await this.acp.models({ force })
             const list = typeof this.acp.publicModels === 'function'
@@ -808,16 +852,16 @@ export class AccountManager {
         const models = [...catalog].map(([id, model]) => this._publicModel(id, model, hidden))
         const warnings = []
         if (webWarning) warnings.push(webWarning)
-        if (acpWarning) warnings.push(`本地 ACP 模型读取失败：${acpWarning}`)
-        if (models.length === 0) {
+        if (acpWarning) warnings.push(`本机 CLI 模型读取失败：${acpWarning}`)
+        if (models.length === 0 && this.channelEnabled('cli')) {
           const acpStatus = this.acp?.status?.()
           if (acpStatus?.installed && acpStatus.error) {
-            warnings.push(`本地 ACP 模型不可用：${acpStatus.error}`)
+            warnings.push(`本机 CLI 模型不可用：${acpStatus.error}`)
           } else if (acpStatus?.installed && acpStatus.loginRequired) {
-            warnings.push('本地豆包 CLI 尚未登录，请在终端运行 doubao login。')
+            warnings.push('请在「开始」扫码登录豆包 CLI。')
           }
           if (acpStatus && !acpStatus.installed && !this.hasAccount()) {
-            warnings.push('尚未检测到豆包 CLI；安装并登录后可启用本机 ACP 模型。')
+            warnings.push('尚未检测到豆包 CLI；安装并登录后可启用本机 CLI 模型。')
           }
         }
         const source = models.length > 0
@@ -882,30 +926,41 @@ export class AccountManager {
     return result.models.filter((model) => !model.hidden)
   }
 
-  /** 精确查找一个模型（即使被隐藏也允许直接调用）。 */
+  /** Disabled models cannot be invoked through a saved session or alias. */
   async findModel(id, signal) {
     const result = await this.getModels({ signal })
     const hit = result.models.find((model) => model.id === id)
       ?? result.models.find((model) => model.id === String(id).replace(/^doubao-/, ''))
-    return hit ?? null
+    return hit && !hit.hidden && this.channelEnabled(hit.transport === 'acp' ? 'cli' : 'web') ? hit : null
   }
 
   async setModelVisibility(id, hidden) {
-    await this.ensureReady()
-    const target = String(id || '')
-    if (!target) return { ok: false, error: '缺少模型 ID。' }
+    return this._mutate(() => this._visibility(Array.isArray(id) ? id : [id], hidden))
+  }
+
+  async _visibility(ids, hidden) {
+    if (!ids.length || typeof hidden !== 'boolean') return { ok: false, error: '请选择模型。' }
     const result = await this.getModels({})
-    if (!result.models.some((model) => model.id === target)) {
+    const available = new Set(result.models.map(m => m.id))
+    if (!ids.every(id => available.has(id))) {
       return { ok: false, error: '找不到这个模型，请先刷新模型列表。' }
     }
     const hiddenSet = this.hiddenSet()
-    if (hidden) hiddenSet.add(target)
-    else hiddenSet.delete(target)
-    this.settings.hiddenModels = [...hiddenSet]
-    await this.saveSettings()
+    const changes = new Set(ids)
+    for (const id of changes) hidden ? hiddenSet.add(id) : hiddenSet.delete(id)
+    const next = { ...this.settings, hiddenByAccount: { ...this.settings.hiddenByAccount } }
+    for (const cli of [false, true]) {
+      if (!ids.some(id => id.startsWith('acp-') === cli)) continue
+      const key = this.scopeKey(cli)
+      const subset = [...hiddenSet].filter(id => id.startsWith('acp-') === cli)
+      if (key) next.hiddenByAccount[key] = subset
+      else next.hiddenModels = [...next.hiddenModels.filter(id => id.startsWith('acp-') !== cli), ...subset]
+    }
+    await atomicWriteJson(settingsFile(), next)
+    this.settings = next
     if (this.modelsCache) {
       this.modelsCache.models = this.modelsCache.models.map((model) => (
-        model.id === target ? { ...model, hidden: Boolean(hidden) } : model
+        changes.has(model.id) ? { ...model, hidden } : model
       ))
     }
     this.onModelsChanged()
@@ -917,14 +972,16 @@ export class AccountManager {
    * 覆盖值只影响 DSH 的上下文预算和请求的 max_tokens，不会修改豆包账号本身的上限。
    */
   async setModelLimits(id, patch = {}) {
-    await this.ensureReady()
+    return this._mutate(() => this._limits(id, patch))
+  }
+
+  async _limits(id, patch) {
     const target = String(id || '')
     if (!target) return { ok: false, error: '缺少模型 ID。' }
     const result = await this.getModels({})
     const current = result.models.find((model) => model.id === target)
     if (!current) return { ok: false, error: '找不到这个模型，请先刷新实时模型目录。' }
     const next = { ...(this.settings.modelOverrides[target] || {}) }
-    if (current.transport === 'acp' && patch.maxTokens != null) return { ok: false, error: 'CLI 不提供最大输出设置。' }
     const fields = [
       ['contextWindow', CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX, '上下文窗口'],
       ['maxTokens', MAX_TOKENS_MIN, MAX_TOKENS_MAX, '最大输出'],
@@ -945,8 +1002,9 @@ export class AccountManager {
     const overrides = { ...this.settings.modelOverrides }
     if (Object.keys(next).length > 0) overrides[target] = next
     else delete overrides[target]
-    this.settings.modelOverrides = overrides
-    await this.saveSettings()
+    const settings = { ...this.settings, modelOverrides: overrides }
+    await atomicWriteJson(settingsFile(), settings)
+    this.settings = settings
     const entry = result.catalog?.get(target)
     let updated = current
     if (entry) {
@@ -987,7 +1045,8 @@ export class AccountManager {
     }
     return {
       ok: true,
-      version: '0.4.1',
+      version: '0.4.2',
+      channels: { ...this.settings.channels },
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
       accounts: this.publicAccounts(),

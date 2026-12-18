@@ -72,14 +72,15 @@ export function apply(ctx) {
 
   // 启动时即可读取本地账号元信息；单个操作内部会等待 ensureReady()。
   let catalogTimer = null
-  Promise.all([manager.ensureReady(), cli.refresh()]).then(() => {
+  const refreshCli = () => manager.channelEnabled('cli') ? cli.refresh() : Promise.resolve()
+  manager.ensureReady().then(refreshCli).then(() => {
     if (manager.disposed) return
     // 已有网页账号或已装豆包 CLI 时，启动即尝试更新一次真实模型目录（含 ACP 模型）。
     if (manager.hasAccount() || manager.acp?.installed()) manager.getModels({ force: true }).catch(() => {})
     // 每 5 分钟自动刷新一次模型目录；目录有变化时会通过 llm/models-updated 通知 DSH。
     catalogTimer = setInterval(() => {
       if (manager.disposed || (!manager.hasAccount() && !manager.acp?.installed())) return
-      cli.refresh().then(() => manager.disposed ? undefined : manager.getModels({ force: true })).catch((error) => {
+      refreshCli().then(() => manager.disposed ? undefined : manager.getModels({ force: true })).catch((error) => {
         logger.warn?.(`[${ROUTE}] periodic model catalog refresh failed: ${String(error?.message || error)}`)
       })
     }, 5 * 60_000)

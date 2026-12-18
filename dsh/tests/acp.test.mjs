@@ -41,6 +41,7 @@ test('CLI catalog aliases retain raw IDs and never export login QR material', as
   assert.equal(acp.status().autoApprove, false)
   assert.equal('qrDataUrl' in acp.status(), false)
   const models = acp.publicModels()
+  assert.ok(models.every(m => m.name.endsWith(' · CLI')))
   assert.equal(new Set(models.map(m => m.id)).size, 3)
   assert.deepEqual(models.map(m => m.acpModelId), fakeModels.map(m => m.modelId))
   assert.equal(models[0].contextWindow, 512000)

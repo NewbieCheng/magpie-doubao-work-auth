@@ -184,7 +184,7 @@ test('ACP models advertise text-only modality and local CLI badge', async () => 
   assert.equal(list.length, 1)
   assert.deepEqual(list[0].inputModalities, ['text'])
   assert.deepEqual(list[0].badge, { text: '本机 CLI', tone: 'info' })
-  assert.match(list[0].description, /本地 ACP|本机 ACP/)
+  assert.match(list[0].description, /本机 CLI/)
   const info = await adapter.resolveModel(ROUTE, 'acp-kimi')
   assert.deepEqual(info.inputModalities, ['text'])
   assert.equal(info.reasoning, undefined)

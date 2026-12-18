@@ -179,7 +179,8 @@ function StatusChip({ status, cli }) {
   const phase = status?.login?.phase
   let label = '未登录'
   let state = 'idle'
-  if (cli?.loggedIn) {
+  if (status?.channels?.cli === false && status?.channels?.web === false) label = '通道已关闭'
+  else if (cli?.loggedIn && status?.channels?.cli !== false) {
     state = 'ok'
     label = 'CLI 已登录'
   } else if (cli?.loginState === 'waiting') {
@@ -189,10 +190,10 @@ function StatusChip({ status, cli }) {
   else if (ACTIVE_PHASES.has(phase)) {
     state = 'wait'
     label = phase === 'starting' ? '正在打开登录窗口…' : phase === 'waiting' ? '等待扫码登录…' : '正在验证登录…'
-  } else if (status.loggedIn) {
+  } else if (status.loggedIn && status.channels?.web !== false && status.account?.enabled !== false) {
     state = 'ok'
     label = '网页已连接'
-  }
+  } else if (status.loggedIn || cli?.loggedIn) label = '已登录 · 接入停用'
   return (
     <span className="dbw-status-chip" data-state={state}>
       <span className="dbw-status-dot" />
@@ -415,7 +416,7 @@ function UsageCard({ cli, refresh, busy, linked }) {
   </section>
 }
 
-function AccountCard({ account, accounts, busy, confirmLogout, setConfirmLogout, onLogin, onLogout, onManage }) {
+function AccountCard({ account, accounts, busy, confirmLogout, setConfirmLogout, onLogin, onLogout, onManage, onAccess }) {
   const [remove, setRemove] = useState(null)
   const initial = String(account.name || '豆').trim().slice(0, 1).toUpperCase()
   return (
@@ -425,12 +426,13 @@ function AccountCard({ account, accounts, busy, confirmLogout, setConfirmLogout,
         <div className="dbw-account-text">
           <div className="dbw-account-name-row">
             <span className="dbw-account-name">{account.name}</span>
-            <span className="dbw-badge dbw-badge--success"><span className="dbw-badge-dot" /> 已连接</span>
+            <span className={`dbw-badge dbw-badge--${account.enabled === false ? 'muted' : 'success'}`}>{account.enabled === false ? '当前 · 已停用' : '当前账号'}</span>
           </div>
           <div className="dbw-account-meta">UID {account.maskedUid} · 登录于 {fmtSaved(account.savedAt)}</div>
         </div>
       </div>
       <div className="dbw-account-actions">
+        <Switch checked={account.enabled !== false} label={`启用 ${account.name}`} disabled={busy.account || busy.logout || busy.login} onChange={enabled => onAccess('account', enabled, account.uid)} />
         {confirmLogout ? (
           <div className="dbw-confirm" role="group" aria-label="确认退出登录">
             <span>退出后需重新扫码登录</span>
@@ -452,7 +454,8 @@ function AccountCard({ account, accounts, busy, confirmLogout, setConfirmLogout,
     {(accounts || []).filter(a => a.uid !== account.uid).map(a => <div className="dbw-saved" key={a.uid}>
       <div><strong>{a.name}</strong><div className="dbw-card-sub">UID {a.maskedUid}</div></div>
       <div className="dbw-account-actions">
-        <button type="button" className="dbw-btn dbw-btn--small" disabled={busy.account || busy.login} onClick={() => remove === a.uid ? setRemove(null) : onManage('switch', a.uid)}>{remove === a.uid ? '取消' : '切换'}</button>
+        <Switch checked={a.enabled !== false} label={`启用 ${a.name}`} disabled={busy.account || busy.logout || busy.login} onChange={enabled => onAccess('account', enabled, a.uid)} />
+        <button type="button" className="dbw-btn dbw-btn--small" disabled={busy.account || busy.login || (a.enabled === false && remove !== a.uid)} onClick={() => remove === a.uid ? setRemove(null) : onManage('switch', a.uid)}>{remove === a.uid ? '取消' : a.enabled === false ? '已停用' : '切换'}</button>
         <button type="button" className="dbw-btn dbw-btn--small dbw-btn--danger" disabled={busy.account || busy.login} onClick={() => remove === a.uid ? onManage('remove', a.uid) : setRemove(a.uid)}>{remove === a.uid ? '确认移除' : '移除'}</button>
       </div>
     </div>)}
@@ -619,7 +622,7 @@ function ModelRow({ model, busy, adjusting, onToggle, onAdjust }) {
         <div className="dbw-model-id">{model.id}{acp && model.acpModelId ? ` · CLI ID：${model.acpModelId}` : ''}</div>
         <div className="dbw-model-meta">
           <span className="dbw-meta-item">上下文 {fmtContext(model.contextWindow)}</span>
-          {!acp && model.maxTokens ? <span className="dbw-meta-item">最大输出 {Number(model.maxTokens).toLocaleString('en-US')} tokens</span> : null}
+          {model.maxTokens ? <span className="dbw-meta-item">{acp ? '输出预算' : '最大输出'} {Number(model.maxTokens).toLocaleString('en-US')} tokens</span> : null}
           {custom ? <span className="dbw-chip dbw-chip--accent">已自定义长度</span> : null}
             <button type="button" className="dbw-limit-btn" onClick={onAdjust} aria-expanded={adjusting}
               aria-controls={`dbw-limits-${model.id}`}>{adjusting ? '收起' : '调整长度'}</button>
@@ -631,8 +634,8 @@ function ModelRow({ model, busy, adjusting, onToggle, onAdjust }) {
         </div>
       </div>
       <div className="dbw-model-toggle">
-        <span className="dbw-toggle-label">{model.hidden ? '已隐藏' : '显示'}</span>
-        <Switch checked={!model.hidden} disabled={Boolean(busy)} label={`${model.name}：${model.hidden ? '在模型选择器中显示' : '在模型选择器中隐藏'}`}
+        <span className="dbw-toggle-label">{model.hidden ? '已禁用' : '已启用'}</span>
+        <Switch checked={!model.hidden} disabled={Boolean(busy)} label={`启用 ${model.name}`}
           onChange={(checked) => onToggle(model, !checked)} />
       </div>
     </div>
@@ -647,7 +650,7 @@ function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
   const [maxTokens, setMaxTokens] = useState(model.maxTokens ? String(model.maxTokens) : '')
   const [error, setError] = useState('')
   const applyPreset = (windowK, outputK) => {
-    const output = acp ? null : outputK * 1000
+    const output = outputK * 1000
     setContextK(String(windowK))
     setMaxTokens(output == null ? '' : String(output))
     setError('')
@@ -661,7 +664,7 @@ function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
       return
     }
     let output = null
-    if (!acp && String(maxTokens).trim() !== '') {
+    if (String(maxTokens).trim() !== '') {
       const n = Number(maxTokens)
       if (!Number.isInteger(n) || n < 64 || n > 1000000) {
         setError('最大输出需为 64 到 1,000,000 tokens 之间的整数；留空表示使用上游默认。')
@@ -679,15 +682,15 @@ function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
   return (
     <form className="dbw-limits-editor" id={`dbw-limits-${model.id}`} onSubmit={submit}>
       <div className="dbw-limits-head">
-        <strong>自定义 {model.name} 的{acp ? '上下文预算' : '最大长度'}</strong>
-        <span>{acp ? '仅用于 DSH 的上下文预算，不会修改 CLI 的实际窗口或输出限制。' : '只影响 DSH 的上下文预算与发送给上游的 max_tokens，不会改变豆包账号本身的实际能力。'}</span>
+        <strong>自定义 {model.name} 的上下文与输出</strong>
+        <span>{acp ? 'CLI 不提供硬上限。最大输出作为 DSH 默认预算和本轮提示，实际输出可能超出。' : '只影响 DSH 的上下文预算与发送给上游的 max_tokens，不会改变豆包账号本身的实际能力。'}</span>
       </div>
       <div className="dbw-limits-presets" role="group" aria-label={`${model.name} 快捷设置`}>
-        <span className="dbw-limit-label">一键保存到当前模型（上下文{acp ? '' : ' / 最大输出'}，1K = 1000 tokens）</span>
+        <span className="dbw-limit-label">一键保存到当前模型（上下文 / 最大输出，1K = 1000 tokens）</span>
         {LIMIT_PRESETS_K.map(([windowK, outputK]) => (
           <button key={windowK} type="button" className="dbw-btn dbw-btn--small" disabled={saving}
             onClick={() => applyPreset(windowK, outputK)}>
-            {windowK}K{acp ? '' : ` / ${outputK}K`}
+            {windowK}K / {outputK}K
           </button>
         ))}
       </div>
@@ -701,15 +704,15 @@ function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
           </div>
           <small>默认 {fmtContext(model.defaultContextWindow)}；DSH 按此计算上下文占用与自动压缩。</small>
         </label>
-        {!acp ? <label className="dbw-limit-field">
-          <span className="dbw-limit-label">最大输出（max_tokens）</span>
+        <label className="dbw-limit-field">
+          <span className="dbw-limit-label">最大输出（{acp ? 'CLI 软预算' : 'max_tokens'}）</span>
           <div className="dbw-input-affix">
             <input type="number" inputMode="numeric" min={64} max={1000000} step={1} value={maxTokens} placeholder="使用上游默认" disabled={saving}
               onChange={(event) => setMaxTokens(event.target.value)} aria-label={`${model.name} 最大输出 tokens`} />
             <em>tokens</em>
           </div>
-          <small>留空使用上游默认；可填如 8192、32768、65536。设置后会作为 DSH 的默认输出上限。</small>
-        </label> : null}
+          <small>留空恢复默认，可填 64 至 1,000,000 tokens。</small>
+        </label>
       </div>
       {error ? <p className="dbw-inline-error" role="alert">{error}</p> : null}
       <div className="dbw-limits-actions">
@@ -724,15 +727,30 @@ function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
   )
 }
 
-function ModelsTab({ status, cli, modelsMeta, models, loading, error, busyModel, onRefresh, onToggle, onSaveLimits, onTab }) {
+function Channels({ status, onAccess, busy }) {
+  return <section className="dbw-card dbw-channels" aria-label="模型接入">
+    {['cli', 'web'].map(channel => {
+      const label = channel === 'cli' ? '本机 CLI' : '网页版'
+      const active = status?.channels?.[channel] !== false
+      return <div key={channel}><span><strong>{label}</strong><small>{!active ? '已关闭 · 保留登录和模型设置' : channel === 'web' && status?.account?.enabled === false ? '当前账号已停用' : '允许接入'}</small></span>
+        <Switch checked={active} disabled={!!busy || !status?.channels} label={`启用${label}接入`} onChange={enabled => onAccess(channel, enabled)} /></div>
+    })}
+  </section>
+}
+
+function ModelsTab({ status, cli, modelsMeta, models, loading, error, busyModel, onRefresh, onToggle, onSaveLimits, onTab, onBatch }) {
   const [query, setQuery] = useState('')
+  const [source, setSource] = useState('all')
+  const [checked, setChecked] = useState([])
   const [editingId, setEditingId] = useState(null)
   const list = models ?? []
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return list
-    return list.filter((m) => `${m.name || ''} ${m.id || ''} ${m.acpModelId || ''}`.toLowerCase().includes(q))
-  }, [list, query])
+    return list.filter(m => (source === 'all' || (m.transport === 'acp' ? 'cli' : 'web') === source) && `${m.name || ''} ${m.id || ''} ${m.acpModelId || ''}`.toLowerCase().includes(q))
+  }, [list, query, source])
+  const chosen = filtered.filter(m => checked.includes(m.id))
+  const targets = chosen.length ? chosen : filtered
+  const batch = async enabled => { if (await onBatch(targets.map(m => m.id), enabled)) setChecked([]) }
   const enabledCount = list.filter((m) => !m.hidden).length
 
   if (status && cli && !loading && !error && !cli.loggedIn && !status.loggedIn && list.length === 0) {
@@ -763,7 +781,7 @@ function ModelsTab({ status, cli, modelsMeta, models, loading, error, busyModel,
               <h3>模型目录</h3>
               {sourceLabel(modelsMeta?.source) ? <span className="dbw-chip dbw-chip--muted">{sourceLabel(modelsMeta.source)}</span> : null}
             </div>
-            <p className="dbw-card-sub">本机 CLI 模型优先列出，可调整 DSH 上下文预算。网页模型可另设最大输出。关闭开关仅从模型选择器隐藏。</p>
+            <p className="dbw-card-sub">按账号保存启用状态。禁用后从选择器移除，已有会话也不能再调用该模型。</p>
           </div>
           <div className="dbw-card-actions">
             <button type="button" className="dbw-btn dbw-btn--small" onClick={onRefresh} disabled={loading}>
@@ -774,13 +792,19 @@ function ModelsTab({ status, cli, modelsMeta, models, loading, error, busyModel,
         <div className="dbw-models-toolbar">
           <div className="dbw-search">
             <SearchIcon size={15} />
-            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索模型名称或 ID" aria-label="搜索模型" autoComplete="off" />
-            {query ? <button type="button" className="dbw-search-clear" onClick={() => setQuery('')} aria-label="清空搜索"><CloseIcon size={12} /></button> : null}
+            <input type="search" value={query} onChange={(event) => {setQuery(event.target.value); setChecked([])}} placeholder="搜索模型名称或 ID" aria-label="搜索模型" autoComplete="off" />
+            {query ? <button type="button" className="dbw-search-clear" onClick={() => {setQuery('');setChecked([])}} aria-label="清空搜索"><CloseIcon size={12} /></button> : null}
           </div>
           <div className="dbw-models-summary">
             <span>已启用 <strong>{enabledCount}</strong> / 共 {list.length} 个</span>
             {modelsMeta?.updatedAt && !loading ? <span className="dbw-updated">更新于 {fmtClock(modelsMeta.updatedAt)}</span> : null}
           </div>
+        </div>
+        <div className="dbw-batch">
+          {Object.entries({all:'全部', cli:'CLI', web:'网页'}).map(([id, label]) => <button type="button" key={id} className="dbw-btn dbw-btn--small" aria-pressed={source === id} onClick={() => {setSource(id);setChecked([])}}>{label}</button>)}
+          <label><input type="checkbox" checked={!!filtered.length && chosen.length === filtered.length} disabled={!filtered.length || !!busyModel} onChange={e => setChecked(e.target.checked ? filtered.map(m => m.id) : [])}/> 全选</label>
+          <span>{chosen.length ? '已选' : '当前列表'} {targets.length} 个</span>
+          {[true,false].map(enabled => <button type="button" className="dbw-btn dbw-btn--small" key={String(enabled)} disabled={!targets.length || !!busyModel || loading} onClick={() => batch(enabled)}>{chosen.length ? '批量' : '全部'}{enabled ? '启用' : '禁用'}</button>)}
         </div>
         {error ? (
           <div className="dbw-alert dbw-alert--error dbw-alert--compact" role="alert">
@@ -802,10 +826,12 @@ function ModelsTab({ status, cli, modelsMeta, models, loading, error, busyModel,
           <div className="dbw-model-list">
             {filtered.map((model) => (
               <Fragment key={model.id}>
-                <ModelRow model={model} busy={busyModel === model.id} adjusting={editingId === model.id}
+                <div className="dbw-pick"><input type="checkbox" disabled={!!busyModel} aria-label={`选择 ${model.name}`} checked={checked.includes(model.id)} onChange={e => setChecked(e.target.checked ? [...checked,model.id] : checked.filter(id => id !== model.id))} />
+                <ModelRow model={model} busy={!!busyModel} adjusting={editingId === model.id}
                   onToggle={onToggle} onAdjust={() => setEditingId((prev) => prev === model.id ? null : model.id)} />
+                </div>
                 {editingId === model.id ? (
-                  <ModelLimitsEditor key={model.id} model={model} saving={busyModel === model.id}
+                  <ModelLimitsEditor key={model.id} model={model} saving={!!busyModel}
                     onCancel={() => setEditingId(null)}
                     onSave={async (patch) => {
                       const ok = await onSaveLimits(model.id, patch)
@@ -1133,19 +1159,21 @@ export function DoubaoWorkSection(props = {}) {
     const poll = () => { if (!document.hidden) void runCli() }
     const waiting = cli?.loginState === 'waiting' || cli?.loginState === 'verifying'
     if (tab === 'tools' || tab === 'diagnostics') poll()
-    const timer = waiting || cli?.loginState === 'unknown' || tab === 'tools' || tab === 'diagnostics'
+    const timer = waiting || (cli?.loginState === 'unknown' && status?.channels?.cli !== false) || tab === 'tools' || tab === 'diagnostics'
       ? window.setInterval(poll, waiting ? 800 : 3500) : null
     document.addEventListener('visibilitychange', poll)
     return () => {
       if (timer !== null) window.clearInterval(timer)
       document.removeEventListener('visibilitychange', poll)
     }
-  }, [runCli, isSummary, tab, cli?.loginState])
+  }, [runCli, isSummary, tab, cli?.loginState, status?.channels?.cli])
 
   const loginPhase = status?.login?.phase || 'idle'
   const loggedIn = Boolean(status?.loggedIn)
   const accountUid = status?.account?.uid || null
-  const linked = Boolean(accountUid && accountUid === cli?.matchingWebUid)
+  const webActive = status?.channels?.web !== false && status?.account?.enabled !== false
+  const cliActive = status?.channels?.cli !== false
+  const linked = Boolean(webActive && cliActive && accountUid && accountUid === cli?.matchingWebUid)
 
   // 当登录结果或切换账号导致当前账号变化时，刷新额度和模型目录。
   useEffect(() => {
@@ -1155,7 +1183,7 @@ export function DoubaoWorkSection(props = {}) {
         loadedUidRef.current = accountUid
         setQuota(null)
         void runCli()
-        loadQuota()
+        if (webActive) loadQuota()
         loadModels(false)
       }
     } else {
@@ -1165,7 +1193,7 @@ export function DoubaoWorkSection(props = {}) {
         setQuotaError('')
       }
     }
-  }, [status, loggedIn, accountUid, loadQuota, loadModels, runCli])
+  }, [status, loggedIn, accountUid, loadQuota, loadModels, runCli, webActive])
 
   // 登录流程进行中时轮询状态；成功 / 失败后自动停止。
   useEffect(() => {
@@ -1331,6 +1359,45 @@ export function DoubaoWorkSection(props = {}) {
     }
   }, [refreshStatus, loadModels, setBusyFlag])
 
+  const setAccess = async (channel, enabled, uid) => {
+    if (busyModel || busy.account) return
+    setBusyModel('access')
+    setBusyFlag('account', true)
+    setActionError('')
+    try {
+      const data = await api('/models/access', {method:'POST', body:{channel, enabled, uid}})
+      if (!data.ok) throw new Error(data.error || '接入设置保存失败')
+      ++modelRequest.current
+      if (channel === 'web' || (channel === 'account' && uid === accountUid)) {
+        ++quotaRequest.current
+        setQuota(null)
+        setQuotaError('')
+        setQuotaLoading(false)
+      }
+      const next = await refreshStatus()
+      if (!mountedRef.current) return
+      if (enabled && channel !== 'cli' && next?.account?.enabled && next.channels?.web) void loadQuota()
+      if (channel === 'cli') void runCli()
+      setModels(prev => prev?.filter(m => m.transport === 'acp' ? next?.channels?.cli : next?.channels?.web && next?.account?.enabled) ?? null)
+      await loadModels(false)
+    } catch (err) { setActionError(errorText(err)) }
+    finally { setBusyModel(null); setBusyFlag('account', false) }
+  }
+
+  const batchModels = async (ids, enabled) => {
+    if (busyModel || !ids.length) return false
+    setBusyModel('batch')
+    setModelsError('')
+    try {
+      const data = await api('/models/batch', {method:'POST', body:{ids, enabled}})
+      if (!data.ok) throw new Error(data.error || '批量更新失败')
+      const selected = new Set(ids)
+      setModels(prev => prev?.map(m => selected.has(m.id) ? {...m, hidden: !enabled} : m))
+      return true
+    } catch (err) { setModelsError(errorText(err)); return false }
+    finally { setBusyModel(null) }
+  }
+
   const toggleModel = useCallback(async (model, hidden) => {
     if (busyModel) return
     setModelsError('')
@@ -1438,14 +1505,15 @@ export function DoubaoWorkSection(props = {}) {
 
       <NoticeStack error={actionError} notice={notice} onDismissError={() => setActionError('')} onDismissNotice={() => setNotice('')} />
 
+      {(tab === 'overview' || tab === 'models') && <Channels status={status} onAccess={setAccess} busy={busyModel || busy.account || busy.login || busy.logout || cliBusy} />}
       <div role="tabpanel" id={`${id}-overview`} aria-labelledby={`${id}-overview-tab`} hidden={tab !== 'overview'}>
-        <CliCard cli={cli} error={cliError} busy={cliBusy} run={runCli} count={models?.filter(m => m.transport === 'acp').length ?? 0} openModels={() => selectTab('models')} />
+        {cliActive && <CliCard cli={cli} error={cliError} busy={cliBusy} run={runCli} count={models?.filter(m => m.transport === 'acp' && !m.hidden).length ?? 0} openModels={() => selectTab('models')} />}
         {linked && <QuotaCard linked quota={quota} loading={quotaLoading} error={quotaError} onRefresh={loadQuota} />}
-        {cli?.loggedIn || loggedIn ? <UsageCard cli={cli} linked={linked} busy={!!cliBusy} refresh={() => { void runCli(); if (loggedIn) void loadQuota() }} /> : null}
-        {cli?.loggedIn || loggedIn ? <QuickStartCard models={models} modelsMeta={modelsMeta} modelsLoading={modelsLoading}
+        {cli?.loggedIn || loggedIn ? <UsageCard cli={cli} linked={linked} busy={!!cliBusy} refresh={() => { void runCli(); if (loggedIn && webActive) void loadQuota() }} /> : null}
+        {(cliActive && cli?.loggedIn) || (webActive && loggedIn) ? <QuickStartCard models={models} modelsMeta={modelsMeta} modelsLoading={modelsLoading}
           onRefreshModels={() => loadModels(true)} onOpenModels={() => selectTab('models')} /> : null}
         <details className="dbw-web" open={loginActive || loggedIn || undefined}>
-          <summary>网页版账号与额度 <span>{loggedIn ? '已连接' : '独立登录 · 可选'}</span></summary>
+          <summary>网页版账号与额度 <span>{!webActive ? '接入已停用' : loggedIn ? '已连接' : '独立登录 · 可选'}</span></summary>
         {statusError && !status ? (
           <div className="dbw-card dbw-fatal" role="alert">
             <InfoIcon size={20} />
@@ -1458,9 +1526,9 @@ export function DoubaoWorkSection(props = {}) {
           <LoginWaiting login={status.login} busy={busy} onCancel={cancelBrowserLogin} />
         ) : loggedIn && status.account ? (
           <>
-            <AccountCard account={status.account} accounts={status.accounts} onManage={manageAccount} busy={busy} confirmLogout={confirmLogout}
+            <AccountCard account={status.account} accounts={status.accounts} onAccess={setAccess} onManage={manageAccount} busy={busy} confirmLogout={confirmLogout}
               setConfirmLogout={setConfirmLogout} onLogin={openBrowserLogin} onLogout={logout} />
-            {!linked && <QuotaCard quota={quota} loading={quotaLoading} error={quotaError} onRefresh={loadQuota} />}
+            {webActive && !linked && <QuotaCard quota={quota} loading={quotaLoading} error={quotaError} onRefresh={loadQuota} />}
             <p className="dbw-security-line"><ShieldIcon size={13} /> 凭据仅保存在本机主进程的加密保管库中，界面不会接触 Cookie。</p>
           </>
         ) : (
@@ -1475,8 +1543,8 @@ export function DoubaoWorkSection(props = {}) {
       </div>
 
       <div role="tabpanel" id={`${id}-models`} aria-labelledby={`${id}-models-tab`} hidden={tab !== 'models'}>
-        {tab === 'models' ? (
-          <ModelsTab status={status} cli={cli} modelsMeta={modelsMeta} models={models} loading={modelsLoading}
+        {!webActive && !cliActive ? <section className="dbw-card">当前没有启用的接入通道。打开上方开关即可恢复，原有模型选择已保留。</section> : tab === 'models' ? (
+          <ModelsTab key={`${accountUid}:${webActive}:${cliActive}`} onBatch={batchModels} status={status} cli={cli} modelsMeta={modelsMeta} models={models} loading={modelsLoading}
             error={modelsError} busyModel={busyModel} onRefresh={() => loadModels(true)} onToggle={toggleModel}
             onSaveLimits={saveModelLimits} onTab={selectTab} />
         ) : null}
@@ -1488,7 +1556,7 @@ export function DoubaoWorkSection(props = {}) {
       <div role="tabpanel" id={`${id}-diagnostics`} aria-labelledby={`${id}-diagnostics-tab`} hidden={tab !== 'diagnostics'}>
         {tab === 'diagnostics' ? <>
           <section className="dbw-card">
-            <div className="dbw-card-head"><h3>豆包工作 v0.4.1</h3>
+            <div className="dbw-card-head"><h3>豆包工作 v0.4.2</h3>
               <button type="button" className="dbw-btn dbw-btn--small" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>GitHub <ExternalIcon size={13} /></button>
             </div>
             <p>官方 CLI：{cli?.version || (cli?.installed ? '已安装' : '未检测到')} · {cli?.loggedIn ? '已登录' : '未确认登录'}</p>

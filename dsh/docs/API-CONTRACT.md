@@ -9,7 +9,7 @@ POST 请求必须带 `Content-Type: application/json`，请求体是 JSON 对象
 ```json
 {
   "ok": true,
-  "version": "0.4.0",
+  "version": "0.4.2",
   "loggedIn": true,
   "account": {
     "uid": "1234567890",
@@ -178,10 +178,15 @@ Host 校验凭据后保存账号。成功：
 - `rate` 可为 `"0.01x"`、`"1x"`、`null`。
 - `contextWindow` 是生效的上下文窗口（默认来自上游，或被用户自定义覆盖）；`defaultContextWindow` 是上游返回的默认值。
 - `maxTokens` 是用户自定义的最大输出（tokens），`null` 表示使用上游默认；`contextOverridden` / `maxTokensOverridden` 表示对应字段是否被自定义。
-- `transport` 为 `web`（网页额度）或 `acp`（本机豆包 CLI）。ACP 模型 `modalities` 只有 `["text"]`，`localFiles: true`，`rate` 显示为 `"本机 CLI"`，`levels` 为空且不提供「调整长度」覆盖。
-- ACP 模型示例：`{ "id": "acp-kimi-k3-1-pro", "name": "Kimi K3.1 Pro · ACP", "rate": "本机 CLI", "transport": "acp", "modalities": ["text"], "localFiles": true, "contextWindow": 256000, ... }`。
-- `hidden` 为 `true` 的模型不会出现在对话的模型选择器中。
+- `transport` 为 `web`（网页额度）或 `acp`（本机豆包 CLI）。CLI 输入仅限文本，`levels` 取自官方目录，支持调整长度。
+- ACP 模型示例：`{ "id": "acp-kimi-k3-1-pro", "name": "Kimi K3.1 Pro · CLI", "rate": "本机 CLI", "transport": "acp", "modalities": ["text"], "localFiles": true, "contextWindow": 256000, ... }`。
+- `hidden` 为 `true` 的模型不出现于选择器，也拒绝按 ID 调用。
 - 实时读取失败时返回 `{ "ok": true, "source": "unavailable", "warning": "实时模型目录读取失败：...", "updatedAt": ..., "models": [] }`；如果此前成功读过实时目录，则保留上次成功的目录并在 `warning` 中说明刷新失败。不再回退到写死的基线模型。
+
+## POST `/models/access` 与 `/models/batch`
+
+- 接入开关：`{ "channel": "cli", "enabled": false }`，通道可为 `cli`、`web` 或 `account`，最后一种需附网页账号 `uid`。不会退出账号。`/status` 返回 `channels` 和各账号的 `enabled`。
+- 批量操作：`{ "ids": ["模型 id"], "enabled": false }`，整批校验后一次写入；按账号保留选择。
 
 ## POST `/models/visibility`
 
@@ -193,7 +198,7 @@ Host 校验凭据后保存账号。成功：
 请求 `{ "id": "模型 id", "contextWindow": 512000, "maxTokens": 65536 }`。两个字段都可省略；`null` 表示恢复上游默认。
 
 - `contextWindow`：整数，4000–4000000（tokens）；影响 DSH 的上下文预算、占用显示与自动压缩。
-- `maxTokens`：整数，64–1000000（tokens）；会作为 `resolveModel` 的 `defaultMaxTokens`，并在请求中作为 `max_tokens` 的上限。
+- `maxTokens`：整数，64–1000000（tokens）；会作为 `resolveModel` 的 `defaultMaxTokens`。网页传 `max_tokens`，CLI 只提供提示词软预算。
 - 只影响发给模型的参数与 DSH 的预算，不改变豆包账号本身的实际能力；超过上游限制时请求仍可能被上游拒绝。
 - 设置按模型 ID 持久化到 `~/.dsh/doubao-work/settings.json` 的 `modelOverrides`，并在保存后通知 DSH 刷新模型元数据。
 

@@ -50,7 +50,7 @@ function resolvedInfo(provider, model) {
     name: modelName(model),
     inputModalities: model.transport === 'acp' ? ['text'] : ['text', 'image'],
     context: { contextWindow: model.contextWindow || 256_000 },
-    ...(model.transport !== 'acp' && model.maxTokens ? { defaultMaxTokens: Number(model.maxTokens) } : {}),
+    ...(model.maxTokens ? { defaultMaxTokens: Number(model.maxTokens) } : {}),
     ...(efforts.length ? { reasoning: { efforts, ...(defaultEffort ? { defaultEffort } : {}) } } : {}),
   }
 }
@@ -138,7 +138,7 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
           id: model.id,
           name: modelName(model),
           description: acp
-            ? '豆包 CLI · 本机 ACP · 可读写本地文件'
+            ? '本机 CLI · 工具权限跟随 DSH 会话'
             : (model.rate ? `豆包工作 · ${model.rate} 倍率` : '豆包工作'),
           inputModalities: acp ? ['text'] : ['text', 'image'],
           ...(rateBadge(model) ? { badge: rateBadge(model) } : {}),
@@ -179,9 +179,9 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
         let response
         if (model.transport === 'acp') {
           // CLI owns its native session. In proposal mode DSH owns the tool loop.
-          if (!manager.acp) throw new LlmError('本地 ACP 能力没有初始化。', 'UNKNOWN')
+          if (!manager.acp) throw new LlmError('本机 CLI 尚未初始化。', 'UNKNOWN')
           if (!lastUserTextFromMessages(options.messages).trim()) {
-            throw new LlmError('ACP 本地模型只支持文本输入，请在最后一条消息里输入文字。', 'UNSUPPORTED_CONTENT')
+            throw new LlmError('本机 CLI 只支持文本输入，请在最后一条消息里输入文字。', 'UNSUPPORTED_CONTENT')
           }
           const cwd = resolveWorkDir?.(options.sessionId)
           if (!cwd || !options.sessionId) throw new LlmError('CLI 需要绑定本机 DSH 会话与项目目录。', 'INVALID_REQUEST')
@@ -189,7 +189,9 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
           const native = manager.settings?.toolMode === 'dsh' || options.messages?.at(-1)?.role === 'tool' || (policy && policy.mode !== 'danger-full-access')
           if (policy) activity?.record('policy', `DSH · ${policy.preset}`, options.sessionId, `${policy.mode} / ${policy.approval} → ${native ? 'DSH 工具' : 'CLI 工具'}`)
           if (native) plan = await proposalFor(options)
-          const prompt = plan?.prompt ?? lastUserTextFromMessages(options.messages)
+          const budget = options.maxTokens ?? model.maxTokens
+          const hint = Number.isSafeInteger(budget) && budget > 0 ? `本轮输出预算为 ${budget} tokens，请在预算内完整回复。\n` : ''
+          const prompt = hint + (plan?.prompt ?? lastUserTextFromMessages(options.messages))
           usageAccount = manager.acp.cli?.identity || 'cli'
           mark('启动 CLI 请求')
           response = await manager.acp.chat({

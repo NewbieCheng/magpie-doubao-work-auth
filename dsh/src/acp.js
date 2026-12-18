@@ -91,7 +91,7 @@ export class AcpManager {
       const id = counts.get(base) > 1 || base === 'acp-'
         ? `${base}--${createHash('sha256').update(raw).digest('hex').slice(0, 16)}` : base
       return {
-        id, name: `${item.name || raw} · ACP`, transport: 'acp', acpModelId: raw, code: 'doubao-cli',
+        id, name: `${item.name || raw} · CLI`, transport: 'acp', acpModelId: raw, code: 'doubao-cli',
         levels: [...(item.levels ?? [])], defaultEffort: item.defaultEffort,
         context: item.contextWindow, contextWindow: item.contextWindow,
       }
@@ -124,11 +124,11 @@ export class AcpManager {
     const raw = selected.acpModelId
     const level = effort || selected.defaultEffort
     if (level && (!selected.levels.includes(level) || !/^[a-z]+$/.test(level))) throw new ProviderError('不支持的 CLI 推理档位。', 400, 'invalid_reasoning_effort')
-    if (!sessionKey || !cwd || !isAbsolute(cwd) || !statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new ProviderError('ACP 会话或工作目录不可用。', 400, 'invalid_request')
+    if (!sessionKey || !cwd || !isAbsolute(cwd) || !statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new ProviderError('CLI 会话或工作目录不可用。', 400, 'invalid_request')
     cwd = resolve(cwd)
     const key = JSON.stringify([sessionKey, cwd, raw, level, Boolean(proposeOnly)])
     let entry = this.pool.get(key)
-    if (entry?.turn) throw new ProviderError('同一 ACP 会话正在执行，请等待或先停止上一轮。', 409, 'acp_busy')
+    if (entry?.turn) throw new ProviderError('同一 CLI 会话正在执行，请等待或先停止上一轮。', 409, 'acp_busy')
     if (!entry) {
       entry = {}
       const args = [...(this.argsOverride ?? ['acp', 'serve']), '--model', raw]

@@ -119,6 +119,18 @@ export function registerRoutes({ ctx, manager, cli, activity, route, logger = co
 
       const body = await readJsonBody(req)
       switch (sub) {
+        case '/models/access': {
+          const result = await manager.setAccess(body.channel, body.enabled, body.uid)
+          if (result.ok && body.channel === 'cli') {
+            if (body.enabled) await cli.refresh()
+            else { activity.reset(); await cli.cancelLogin() }
+          }
+          return sendJson(res, result.ok ? 200 : 400, result)
+        }
+        case '/models/batch': {
+          if (!Array.isArray(body.ids) || !body.ids.every(id => typeof id === 'string') || typeof body.enabled !== 'boolean') throw httpError(400, '模型选择无效。')
+          return sendJson(res, 200, await manager.setModelVisibility(body.ids, !body.enabled))
+        }
         case '/accounts/switch':
         case '/accounts/remove': {
           const result = sub === '/accounts/switch' ? await manager.switchAccount(body.uid) : await manager.removeSavedAccount(body.uid)
@@ -139,14 +151,14 @@ export function registerRoutes({ ctx, manager, cli, activity, route, logger = co
           return sendJson(res, 200, snapshot())
         case '/cli/mode':
           if (!['cli', 'dsh'].includes(body.mode)) throw httpError(400, '无效工具模式。')
-          await manager.ensureReady()
-          if (manager.settings.toolMode !== body.mode) {
+          await manager._mutate(async () => {
+            if (manager.settings.toolMode === body.mode) return
             const previous = manager.settings.toolMode
             manager.settings.toolMode = body.mode
             try { await manager.saveSettings() } catch (error) { manager.settings.toolMode = previous; throw error }
             activity.reset()
             manager.invalidateCli()
-          }
+          })
           return sendJson(res, 200, snapshot())
         case '/cli/permission':
           if (!activity.decide(body.id, body.allow)) throw httpError(409, '该审批不存在或已结束。')

@@ -49,6 +49,54 @@ test('logged-out state exposes no hardcoded models and no session', async () => 
   manager.dispose()
 })
 
+test('channel, account and batch controls preserve independent selections across restart', async () => {
+  const previous = process.env.DSH_DOUBAO_DATA_DIR
+  process.env.DSH_DOUBAO_DATA_DIR = join(dir, 'controls')
+  let webCalls = 0, cliCalls = 0
+  const acp = { cli: { identity: 'cli-one' }, async models() { cliCalls++; return [{ id:'acp-test', name:'Test · CLI', levels:['high'] }] } }
+  const make = async () => {
+    const manager = new AccountManager({acp})
+    await manager.ensureReady()
+    for (const uid of ['a','b']) manager.accounts.set(uid, {uid, name:uid})
+    manager.account = manager.accounts.get('a')
+    manager.getSession = async () => ({ catalogSource: 'live', async models() { webCalls++; return new Map([['one',{name:'one', levels:{}}],['two',{name:'two', levels:{}}]]) } })
+    return manager
+  }
+  try {
+    const m = await make()
+    assert.equal((await m.listVisibleModels()).length, 3)
+    assert.equal((await m.setModelVisibility(['one','missing'],true)).ok,false)
+    assert.equal((await m.listVisibleModels()).length,3)
+    assert.equal((await m.setModelVisibility(['one','acp-test'],true)).ok,true)
+    assert.equal(await m.findModel('doubao-one'),null)
+    assert.equal((await m.setModelLimits('acp-test',{contextWindow:500000,maxTokens:64000})).model.maxTokens,64000)
+    await m.switchAccount('b')
+    assert.deepEqual((await m.listVisibleModels()).map(x=>x.id),['one','two'])
+    await m.setAccess('account',false,'b')
+    const before = webCalls
+    assert.equal((await m.listVisibleModels()).length,0)
+    assert.equal(webCalls,before)
+    await m.switchAccount('a')
+    assert.equal((await m.switchAccount('b')).ok,false)
+    await m.setAccess('cli',false)
+    const n = cliCalls
+    assert.deepEqual((await m.listVisibleModels()).map(x=>x.id),['two'])
+    assert.equal(cliCalls,n)
+    await m.setAccess('web',false)
+    m.dispose()
+    const restored = await make()
+    assert.deepEqual(await restored.listVisibleModels(),[])
+    assert.equal(restored.publicAccounts().find(a=>a.uid==='b').enabled,false)
+    await restored.setAccess('cli',true)
+    await restored.setAccess('web',true)
+    assert.deepEqual((await restored.listVisibleModels()).map(x=>x.id),['two'])
+    await restored.setModelVisibility(['one','acp-test'],false)
+    assert.equal((await restored.findModel('acp-test')).maxTokens,64000)
+    assert.equal((await restored.listVisibleModels()).length,3)
+    restored.dispose()
+  } finally { process.env.DSH_DOUBAO_DATA_DIR = previous }
+})
+
 test('live catalog replaces baseline and unavailable catalog stays empty', async () => {
   const manager = new AccountManager({ onModelsChanged: () => {} })
   await manager.ensureReady()

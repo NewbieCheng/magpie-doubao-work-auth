@@ -73,7 +73,7 @@ async function prepareSession(deps, signal) {
     id = info?.sessionId
   }
   signal.throwIfAborted()
-  if (!id || (info?.sessionId && info.sessionId !== id)) throw new ProviderError('CLI 未返回正确的 ACP 会话标识。', 502, 'acp_no_session')
+  if (!id || (info?.sessionId && info.sessionId !== id)) throw new ProviderError('CLI 未返回正确的会话标识。', 502, 'acp_no_session')
   checkSelection(info, deps, true)
   entry.sessionId = id
   entry.processGeneration = client.processGeneration

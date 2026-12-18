@@ -4431,6 +4431,9 @@ var AccountManager = class {
     const hidden = Array.isArray(settings?.hiddenModels) ? [...new Set(settings.hiddenModels.filter((id) => typeof id === "string" && id))] : [];
     this.settings = {
       toolMode: settings?.toolMode === "cli" ? "cli" : "dsh",
+      channels: { cli: settings?.channels?.cli !== false, web: settings?.channels?.web !== false },
+      disabledAccounts: Array.isArray(settings?.disabledAccounts) ? settings.disabledAccounts.filter((x) => typeof x === "string") : [],
+      hiddenByAccount: { ...settings?.hiddenByAccount },
       hiddenModels: hidden,
       modelOverrides: sanitizeModelOverrides(settings?.modelOverrides)
     };
@@ -4456,10 +4459,34 @@ var AccountManager = class {
   }
   // ---------------------------------------------------------------- account
   getPublicAccount() {
-    return this.account ? { ...this.account } : null;
+    return this.account ? { ...this.account, enabled: !this.settings.disabledAccounts.includes(this.account.uid) } : null;
   }
   publicAccounts() {
-    return [...this.accounts.values()].sort((a, b) => b.savedAt - a.savedAt).map((account) => ({ ...account }));
+    return [...this.accounts.values()].sort((a, b) => b.savedAt - a.savedAt).map((account) => ({ ...account, enabled: !this.settings.disabledAccounts.includes(account.uid) }));
+  }
+  channelEnabled(channel) {
+    return this.settings?.channels?.[channel] !== false && (channel !== "web" || !this.settings?.disabledAccounts?.includes(this.account?.uid));
+  }
+  setAccess(channel, enabled, uid) {
+    return this._mutate(async () => {
+      if (typeof enabled !== "boolean" || !["cli", "web", "account"].includes(channel)) return { ok: false, error: "\u65E0\u6548\u7684\u63A5\u5165\u8BBE\u7F6E\u3002" };
+      const next = { ...this.settings };
+      if (channel === "account") {
+        if (!this.accounts.has(uid)) return { ok: false, error: "\u672A\u627E\u5230\u7F51\u9875\u8D26\u53F7\u3002" };
+        const disabled = new Set(next.disabledAccounts);
+        if (enabled) disabled.delete(uid);
+        else disabled.add(uid);
+        next.disabledAccounts = [...disabled];
+      } else next.channels = { ...next.channels, [channel]: enabled };
+      await atomicWriteJson(settingsFile(), next);
+      this.settings = next;
+      if (channel === "cli" && !enabled) this.acp?.reset?.();
+      if (channel !== "account" || uid === this.account?.uid) {
+        await this.clearSession();
+        this.onModelsChanged();
+      }
+      return { ok: true };
+    });
   }
   _mutate(operation) {
     const job = this.accountWrites.then(async () => {
@@ -4525,6 +4552,7 @@ var AccountManager = class {
     return this._mutate(async () => {
       const target = this.accounts.get(uid);
       if (!target) return { ok: false, error: "\u672A\u627E\u5230\u5DF2\u4FDD\u5B58\u7684\u7F51\u9875\u8D26\u53F7\u3002" };
+      if (this.settings.disabledAccounts.includes(uid)) return { ok: false, error: "\u8BF7\u5148\u542F\u7528\u8BE5\u8D26\u53F7\u3002" };
       await this.cancelLogin();
       if (this.account?.uid !== uid) await this.setAccount(target);
       this.setLoginState({ phase: "idle" });
@@ -4543,7 +4571,8 @@ var AccountManager = class {
     if (active2) {
       this.account = null;
       await this.clearSession();
-      await this.setAccount(this.publicAccounts()[0] ?? null);
+      const remaining = this.publicAccounts();
+      await this.setAccount(remaining.find((a) => a.enabled) ?? remaining[0] ?? null);
       this.setLoginState({ phase: "idle" });
     }
     return { ok: true, account: this.getPublicAccount(), accounts: this.publicAccounts() };
@@ -4558,6 +4587,7 @@ var AccountManager = class {
   // ---------------------------------------------------------------- session
   async getSession(signal) {
     await this.ensureReady();
+    if (!this.channelEnabled("web")) throw new ProviderError("\u7F51\u9875\u901A\u9053\u6216\u5F53\u524D\u8D26\u53F7\u5DF2\u7981\u7528\u3002", 403, "channel_disabled");
     if (!this.account?.uid) {
       throw new ProviderError("\u8BF7\u5148\u767B\u5F55\u8C46\u5305\u5DE5\u4F5C\u8D26\u53F7\u3002", 401, "sign_in_required", { signIn: "expired" });
     }
@@ -4901,7 +4931,18 @@ var AccountManager = class {
   }
   // ---------------------------------------------------------------- models
   hiddenSet() {
-    return new Set(this.settings?.hiddenModels ?? []);
+    const ids = new Set(this.settings?.hiddenModels ?? []);
+    for (const cli of [false, true]) {
+      const scoped = this.settings?.hiddenByAccount?.[this.scopeKey(cli)];
+      if (!Array.isArray(scoped)) continue;
+      for (const id of ids) if (id.startsWith("acp-") === cli) ids.delete(id);
+      for (const id of scoped) ids.add(id);
+    }
+    return ids;
+  }
+  scopeKey(cli) {
+    const id = cli ? this.acp?.cli?.identity : this.account?.uid;
+    return id ? `${cli ? "cli" : "web"}:${id}` : "";
   }
   _publicModel(id, model, hiddenSet) {
     const mapped = magpieModels(/* @__PURE__ */ new Map([[id, model]]))[id];
@@ -4914,7 +4955,7 @@ var AccountManager = class {
     const defaultContextWindow = Number((transport === "acp" ? model.context : mapped?.limit?.context) || model.context || 256e3);
     const override = this.settings?.modelOverrides?.[id] || {};
     const contextWindow = override.contextWindow ?? defaultContextWindow;
-    const maxTokens = transport === "acp" ? void 0 : override.maxTokens;
+    const maxTokens = override.maxTokens;
     return {
       id,
       name: model.name || id,
@@ -4958,7 +4999,7 @@ var AccountManager = class {
       try {
         let webCatalog = /* @__PURE__ */ new Map();
         let webWarning = "";
-        if (this.hasAccount()) {
+        if (this.hasAccount() && this.channelEnabled("web")) {
           try {
             const session = await this.getSession(signal);
             const catalog2 = await session.models(signal, force);
@@ -4981,7 +5022,7 @@ var AccountManager = class {
         }
         const acpCatalog = /* @__PURE__ */ new Map();
         let acpWarning = "";
-        if (this.acp) {
+        if (this.acp && this.channelEnabled("cli")) {
           try {
             const rawList = await this.acp.models({ force });
             const list = typeof this.acp.publicModels === "function" ? this.acp.publicModels() : rawList ?? [];
@@ -5008,16 +5049,16 @@ var AccountManager = class {
         const models = [...catalog].map(([id, model]) => this._publicModel(id, model, hidden));
         const warnings = [];
         if (webWarning) warnings.push(webWarning);
-        if (acpWarning) warnings.push(`\u672C\u5730 ACP \u6A21\u578B\u8BFB\u53D6\u5931\u8D25\uFF1A${acpWarning}`);
-        if (models.length === 0) {
+        if (acpWarning) warnings.push(`\u672C\u673A CLI \u6A21\u578B\u8BFB\u53D6\u5931\u8D25\uFF1A${acpWarning}`);
+        if (models.length === 0 && this.channelEnabled("cli")) {
           const acpStatus = this.acp?.status?.();
           if (acpStatus?.installed && acpStatus.error) {
-            warnings.push(`\u672C\u5730 ACP \u6A21\u578B\u4E0D\u53EF\u7528\uFF1A${acpStatus.error}`);
+            warnings.push(`\u672C\u673A CLI \u6A21\u578B\u4E0D\u53EF\u7528\uFF1A${acpStatus.error}`);
           } else if (acpStatus?.installed && acpStatus.loginRequired) {
-            warnings.push("\u672C\u5730\u8C46\u5305 CLI \u5C1A\u672A\u767B\u5F55\uFF0C\u8BF7\u5728\u7EC8\u7AEF\u8FD0\u884C doubao login\u3002");
+            warnings.push("\u8BF7\u5728\u300C\u5F00\u59CB\u300D\u626B\u7801\u767B\u5F55\u8C46\u5305 CLI\u3002");
           }
           if (acpStatus && !acpStatus.installed && !this.hasAccount()) {
-            warnings.push("\u5C1A\u672A\u68C0\u6D4B\u5230\u8C46\u5305 CLI\uFF1B\u5B89\u88C5\u5E76\u767B\u5F55\u540E\u53EF\u542F\u7528\u672C\u673A ACP \u6A21\u578B\u3002");
+            warnings.push("\u5C1A\u672A\u68C0\u6D4B\u5230\u8C46\u5305 CLI\uFF1B\u5B89\u88C5\u5E76\u767B\u5F55\u540E\u53EF\u542F\u7528\u672C\u673A CLI \u6A21\u578B\u3002");
           }
         }
         const source = models.length > 0 ? "live" : this.hasAccount() || this.acp?.installed?.() ? "unavailable" : "none";
@@ -5075,27 +5116,37 @@ var AccountManager = class {
     const result = await this.getModels({ signal });
     return result.models.filter((model) => !model.hidden);
   }
-  /** 精确查找一个模型（即使被隐藏也允许直接调用）。 */
+  /** Disabled models cannot be invoked through a saved session or alias. */
   async findModel(id, signal) {
     const result = await this.getModels({ signal });
     const hit = result.models.find((model) => model.id === id) ?? result.models.find((model) => model.id === String(id).replace(/^doubao-/, ""));
-    return hit ?? null;
+    return hit && !hit.hidden && this.channelEnabled(hit.transport === "acp" ? "cli" : "web") ? hit : null;
   }
   async setModelVisibility(id, hidden) {
-    await this.ensureReady();
-    const target = String(id || "");
-    if (!target) return { ok: false, error: "\u7F3A\u5C11\u6A21\u578B ID\u3002" };
+    return this._mutate(() => this._visibility(Array.isArray(id) ? id : [id], hidden));
+  }
+  async _visibility(ids, hidden) {
+    if (!ids.length || typeof hidden !== "boolean") return { ok: false, error: "\u8BF7\u9009\u62E9\u6A21\u578B\u3002" };
     const result = await this.getModels({});
-    if (!result.models.some((model) => model.id === target)) {
+    const available = new Set(result.models.map((m) => m.id));
+    if (!ids.every((id) => available.has(id))) {
       return { ok: false, error: "\u627E\u4E0D\u5230\u8FD9\u4E2A\u6A21\u578B\uFF0C\u8BF7\u5148\u5237\u65B0\u6A21\u578B\u5217\u8868\u3002" };
     }
     const hiddenSet = this.hiddenSet();
-    if (hidden) hiddenSet.add(target);
-    else hiddenSet.delete(target);
-    this.settings.hiddenModels = [...hiddenSet];
-    await this.saveSettings();
+    const changes = new Set(ids);
+    for (const id of changes) hidden ? hiddenSet.add(id) : hiddenSet.delete(id);
+    const next = { ...this.settings, hiddenByAccount: { ...this.settings.hiddenByAccount } };
+    for (const cli of [false, true]) {
+      if (!ids.some((id) => id.startsWith("acp-") === cli)) continue;
+      const key = this.scopeKey(cli);
+      const subset = [...hiddenSet].filter((id) => id.startsWith("acp-") === cli);
+      if (key) next.hiddenByAccount[key] = subset;
+      else next.hiddenModels = [...next.hiddenModels.filter((id) => id.startsWith("acp-") !== cli), ...subset];
+    }
+    await atomicWriteJson(settingsFile(), next);
+    this.settings = next;
     if (this.modelsCache) {
-      this.modelsCache.models = this.modelsCache.models.map((model) => model.id === target ? { ...model, hidden: Boolean(hidden) } : model);
+      this.modelsCache.models = this.modelsCache.models.map((model) => changes.has(model.id) ? { ...model, hidden } : model);
     }
     this.onModelsChanged();
     return { ok: true };
@@ -5105,14 +5156,15 @@ var AccountManager = class {
    * 覆盖值只影响 DSH 的上下文预算和请求的 max_tokens，不会修改豆包账号本身的上限。
    */
   async setModelLimits(id, patch = {}) {
-    await this.ensureReady();
+    return this._mutate(() => this._limits(id, patch));
+  }
+  async _limits(id, patch) {
     const target = String(id || "");
     if (!target) return { ok: false, error: "\u7F3A\u5C11\u6A21\u578B ID\u3002" };
     const result = await this.getModels({});
     const current = result.models.find((model) => model.id === target);
     if (!current) return { ok: false, error: "\u627E\u4E0D\u5230\u8FD9\u4E2A\u6A21\u578B\uFF0C\u8BF7\u5148\u5237\u65B0\u5B9E\u65F6\u6A21\u578B\u76EE\u5F55\u3002" };
     const next = { ...this.settings.modelOverrides[target] || {} };
-    if (current.transport === "acp" && patch.maxTokens != null) return { ok: false, error: "CLI \u4E0D\u63D0\u4F9B\u6700\u5927\u8F93\u51FA\u8BBE\u7F6E\u3002" };
     const fields = [
       ["contextWindow", CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX, "\u4E0A\u4E0B\u6587\u7A97\u53E3"],
       ["maxTokens", MAX_TOKENS_MIN, MAX_TOKENS_MAX, "\u6700\u5927\u8F93\u51FA"]
@@ -5133,8 +5185,9 @@ var AccountManager = class {
     const overrides = { ...this.settings.modelOverrides };
     if (Object.keys(next).length > 0) overrides[target] = next;
     else delete overrides[target];
-    this.settings.modelOverrides = overrides;
-    await this.saveSettings();
+    const settings = { ...this.settings, modelOverrides: overrides };
+    await atomicWriteJson(settingsFile(), settings);
+    this.settings = settings;
     const entry = result.catalog?.get(target);
     let updated = current;
     if (entry) {
@@ -5179,7 +5232,8 @@ var AccountManager = class {
     };
     return {
       ok: true,
-      version: "0.4.1",
+      version: "0.4.2",
+      channels: { ...this.settings.channels },
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
       accounts: this.publicAccounts(),
@@ -5258,7 +5312,7 @@ var AcpClient = class {
   async #start() {
     if (!this.exe) {
       throw new ProviderError(
-        "\u6CA1\u627E\u5230\u8C46\u5305 CLI\u3002\u88C5\u597D\u540E ACP \u6A21\u5F0F\u7684\u6A21\u578B\u624D\u4F1A\u51FA\u73B0\uFF1Anpm i -g @bytedance/doubao-cli\uFF0C\u6216\u8005\u7528 DOUBAO_CLI_PATH \u6307\u5B9A\u53EF\u6267\u884C\u6587\u4EF6\u8DEF\u5F84\u3002",
+        "\u6CA1\u627E\u5230\u8C46\u5305 CLI\u3002\u8BF7\u5B89\u88C5 npm i -g @bytedance/doubao-cli\uFF0C\u6216\u8005\u7528 DOUBAO_CLI_PATH \u6307\u5B9A\u53EF\u6267\u884C\u6587\u4EF6\u8DEF\u5F84\u3002",
         503,
         "acp_cli_missing"
       );
@@ -5301,10 +5355,10 @@ var AcpClient = class {
     try {
       const info = await this.request("initialize", {
         protocolVersion: 1,
-        clientInfo: { name: "dsh-doubao-work", version: "0.4.1" },
+        clientInfo: { name: "dsh-doubao-work", version: "0.4.2" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
       }, START_TIMEOUT_MS);
-      if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError("ACP \u63E1\u624B\u5931\u8D25\u6216\u534F\u8BAE\u7248\u672C\u4E0D\u517C\u5BB9\u3002", 502, "acp_protocol_error");
+      if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError("CLI \u63E1\u624B\u5931\u8D25\u6216\u534F\u8BAE\u7248\u672C\u4E0D\u517C\u5BB9\u3002", 502, "acp_protocol_error");
       this.initialized = true;
       this.agentInfo = info?.agentInfo ?? null;
       this.capabilities = info?.agentCapabilities ?? {};
@@ -5457,7 +5511,7 @@ var AcpClient = class {
   /** 复活一个已有会话。跨进程可用（实测过）。 */
   async loadSession(sessionId, cwd = this.cwd, options = {}) {
     await this.ensureStarted();
-    if (!this.capabilities?.loadSession) throw new ProviderError("CLI \u4E0D\u652F\u6301\u6062\u590D ACP \u4F1A\u8BDD\u3002", 400, "acp_load_unsupported");
+    if (!this.capabilities?.loadSession) throw new ProviderError("CLI \u4E0D\u652F\u6301\u6062\u590D\u4F1A\u8BDD\u3002", 400, "acp_load_unsupported");
     return this.request("session/load", {
       sessionId,
       cwd: cwd || process.cwd(),
@@ -5524,7 +5578,7 @@ function translateAcpError(error) {
   if (/Authentication required/i.test(message)) {
     return Object.assign(
       new ProviderError(
-        "\u8C46\u5305 CLI \u8FD8\u6CA1\u767B\u5F55\u3002\u5728\u7EC8\u7AEF\u8FD0\u884C doubao login \u626B\u7801\u540E\u91CD\u8BD5\uFF08ACP \u8D70 CLI \u81EA\u5DF1\u7684\u767B\u5F55\uFF0C\u548C\u7F51\u9875\u7AEF Cookie \u4E0D\u901A\u7528\uFF09\u3002",
+        "\u8C46\u5305 CLI \u8FD8\u6CA1\u767B\u5F55\u3002\u8BF7\u5728\u8C46\u5305\u5DE5\u4F5C\u300C\u5F00\u59CB\u300D\u9875\u626B\u7801\u767B\u5F55 CLI \u540E\u91CD\u8BD5\u3002",
         401,
         "acp_login_required"
       ),
@@ -5589,7 +5643,7 @@ async function prepareSession(deps, signal) {
     id = info?.sessionId;
   }
   signal.throwIfAborted();
-  if (!id || info?.sessionId && info.sessionId !== id) throw new ProviderError("CLI \u672A\u8FD4\u56DE\u6B63\u786E\u7684 ACP \u4F1A\u8BDD\u6807\u8BC6\u3002", 502, "acp_no_session");
+  if (!id || info?.sessionId && info.sessionId !== id) throw new ProviderError("CLI \u672A\u8FD4\u56DE\u6B63\u786E\u7684\u4F1A\u8BDD\u6807\u8BC6\u3002", 502, "acp_no_session");
   checkSelection(info, deps, true);
   entry.sessionId = id;
   entry.processGeneration = client.processGeneration;
@@ -5803,7 +5857,7 @@ var AcpManager = class {
       const id = counts.get(base) > 1 || base === "acp-" ? `${base}--${createHash5("sha256").update(raw).digest("hex").slice(0, 16)}` : base;
       return {
         id,
-        name: `${item.name || raw} \xB7 ACP`,
+        name: `${item.name || raw} \xB7 CLI`,
         transport: "acp",
         acpModelId: raw,
         code: "doubao-cli",
@@ -5844,11 +5898,11 @@ var AcpManager = class {
     const raw = selected.acpModelId;
     const level = effort || selected.defaultEffort;
     if (level && (!selected.levels.includes(level) || !/^[a-z]+$/.test(level))) throw new ProviderError("\u4E0D\u652F\u6301\u7684 CLI \u63A8\u7406\u6863\u4F4D\u3002", 400, "invalid_reasoning_effort");
-    if (!sessionKey || !cwd || !isAbsolute(cwd) || !statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new ProviderError("ACP \u4F1A\u8BDD\u6216\u5DE5\u4F5C\u76EE\u5F55\u4E0D\u53EF\u7528\u3002", 400, "invalid_request");
+    if (!sessionKey || !cwd || !isAbsolute(cwd) || !statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new ProviderError("CLI \u4F1A\u8BDD\u6216\u5DE5\u4F5C\u76EE\u5F55\u4E0D\u53EF\u7528\u3002", 400, "invalid_request");
     cwd = resolve(cwd);
     const key = JSON.stringify([sessionKey, cwd, raw, level, Boolean(proposeOnly)]);
     let entry = this.pool.get(key);
-    if (entry?.turn) throw new ProviderError("\u540C\u4E00 ACP \u4F1A\u8BDD\u6B63\u5728\u6267\u884C\uFF0C\u8BF7\u7B49\u5F85\u6216\u5148\u505C\u6B62\u4E0A\u4E00\u8F6E\u3002", 409, "acp_busy");
+    if (entry?.turn) throw new ProviderError("\u540C\u4E00 CLI \u4F1A\u8BDD\u6B63\u5728\u6267\u884C\uFF0C\u8BF7\u7B49\u5F85\u6216\u5148\u505C\u6B62\u4E0A\u4E00\u8F6E\u3002", 409, "acp_busy");
     if (!entry) {
       entry = {};
       const args = [...this.argsOverride ?? ["acp", "serve"], "--model", raw];
@@ -6683,7 +6737,7 @@ function resolvedInfo(provider, model) {
     name: modelName(model),
     inputModalities: model.transport === "acp" ? ["text"] : ["text", "image"],
     context: { contextWindow: model.contextWindow || 256e3 },
-    ...model.transport !== "acp" && model.maxTokens ? { defaultMaxTokens: Number(model.maxTokens) } : {},
+    ...model.maxTokens ? { defaultMaxTokens: Number(model.maxTokens) } : {},
     ...efforts.length ? { reasoning: { efforts, ...defaultEffort ? { defaultEffort } : {} } } : {}
   };
 }
@@ -6760,7 +6814,7 @@ function createDoubaoAdapterClass({ LlmAdapter: LlmAdapter2, LlmError: LlmError2
           provider,
           id: model.id,
           name: modelName(model),
-          description: acp ? "\u8C46\u5305 CLI \xB7 \u672C\u673A ACP \xB7 \u53EF\u8BFB\u5199\u672C\u5730\u6587\u4EF6" : model.rate ? `\u8C46\u5305\u5DE5\u4F5C \xB7 ${model.rate} \u500D\u7387` : "\u8C46\u5305\u5DE5\u4F5C",
+          description: acp ? "\u672C\u673A CLI \xB7 \u5DE5\u5177\u6743\u9650\u8DDF\u968F DSH \u4F1A\u8BDD" : model.rate ? `\u8C46\u5305\u5DE5\u4F5C \xB7 ${model.rate} \u500D\u7387` : "\u8C46\u5305\u5DE5\u4F5C",
           inputModalities: acp ? ["text"] : ["text", "image"],
           ...rateBadge(model) ? { badge: rateBadge(model) } : {}
         };
@@ -6797,9 +6851,9 @@ function createDoubaoAdapterClass({ LlmAdapter: LlmAdapter2, LlmError: LlmError2
         }
         let response;
         if (model.transport === "acp") {
-          if (!manager.acp) throw new LlmError2("\u672C\u5730 ACP \u80FD\u529B\u6CA1\u6709\u521D\u59CB\u5316\u3002", "UNKNOWN");
+          if (!manager.acp) throw new LlmError2("\u672C\u673A CLI \u5C1A\u672A\u521D\u59CB\u5316\u3002", "UNKNOWN");
           if (!lastUserTextFromMessages(options.messages).trim()) {
-            throw new LlmError2("ACP \u672C\u5730\u6A21\u578B\u53EA\u652F\u6301\u6587\u672C\u8F93\u5165\uFF0C\u8BF7\u5728\u6700\u540E\u4E00\u6761\u6D88\u606F\u91CC\u8F93\u5165\u6587\u5B57\u3002", "UNSUPPORTED_CONTENT");
+            throw new LlmError2("\u672C\u673A CLI \u53EA\u652F\u6301\u6587\u672C\u8F93\u5165\uFF0C\u8BF7\u5728\u6700\u540E\u4E00\u6761\u6D88\u606F\u91CC\u8F93\u5165\u6587\u5B57\u3002", "UNSUPPORTED_CONTENT");
           }
           const cwd = resolveWorkDir?.(options.sessionId);
           if (!cwd || !options.sessionId) throw new LlmError2("CLI \u9700\u8981\u7ED1\u5B9A\u672C\u673A DSH \u4F1A\u8BDD\u4E0E\u9879\u76EE\u76EE\u5F55\u3002", "INVALID_REQUEST");
@@ -6807,7 +6861,10 @@ function createDoubaoAdapterClass({ LlmAdapter: LlmAdapter2, LlmError: LlmError2
           const native = manager.settings?.toolMode === "dsh" || options.messages?.at(-1)?.role === "tool" || policy && policy.mode !== "danger-full-access";
           if (policy) activity?.record("policy", `DSH \xB7 ${policy.preset}`, options.sessionId, `${policy.mode} / ${policy.approval} \u2192 ${native ? "DSH \u5DE5\u5177" : "CLI \u5DE5\u5177"}`);
           if (native) plan = await proposalFor(options);
-          const prompt = plan?.prompt ?? lastUserTextFromMessages(options.messages);
+          const budget = options.maxTokens ?? model.maxTokens;
+          const hint = Number.isSafeInteger(budget) && budget > 0 ? `\u672C\u8F6E\u8F93\u51FA\u9884\u7B97\u4E3A ${budget} tokens\uFF0C\u8BF7\u5728\u9884\u7B97\u5185\u5B8C\u6574\u56DE\u590D\u3002
+` : "";
+          const prompt = hint + (plan?.prompt ?? lastUserTextFromMessages(options.messages));
           usageAccount = manager.acp.cli?.identity || "cli";
           mark("\u542F\u52A8 CLI \u8BF7\u6C42");
           response = await manager.acp.chat({
@@ -7013,6 +7070,21 @@ function registerRoutes({ ctx, manager, cli, activity, route, logger = console }
       }
       const body = await readJsonBody(req);
       switch (sub) {
+        case "/models/access": {
+          const result = await manager.setAccess(body.channel, body.enabled, body.uid);
+          if (result.ok && body.channel === "cli") {
+            if (body.enabled) await cli.refresh();
+            else {
+              activity.reset();
+              await cli.cancelLogin();
+            }
+          }
+          return sendJson(res, result.ok ? 200 : 400, result);
+        }
+        case "/models/batch": {
+          if (!Array.isArray(body.ids) || !body.ids.every((id) => typeof id === "string") || typeof body.enabled !== "boolean") throw httpError(400, "\u6A21\u578B\u9009\u62E9\u65E0\u6548\u3002");
+          return sendJson(res, 200, await manager.setModelVisibility(body.ids, !body.enabled));
+        }
         case "/accounts/switch":
         case "/accounts/remove": {
           const result = sub === "/accounts/switch" ? await manager.switchAccount(body.uid) : await manager.removeSavedAccount(body.uid);
@@ -7033,8 +7105,8 @@ function registerRoutes({ ctx, manager, cli, activity, route, logger = console }
           return sendJson(res, 200, snapshot());
         case "/cli/mode":
           if (!["cli", "dsh"].includes(body.mode)) throw httpError(400, "\u65E0\u6548\u5DE5\u5177\u6A21\u5F0F\u3002");
-          await manager.ensureReady();
-          if (manager.settings.toolMode !== body.mode) {
+          await manager._mutate(async () => {
+            if (manager.settings.toolMode === body.mode) return;
             const previous = manager.settings.toolMode;
             manager.settings.toolMode = body.mode;
             try {
@@ -7045,7 +7117,7 @@ function registerRoutes({ ctx, manager, cli, activity, route, logger = console }
             }
             activity.reset();
             manager.invalidateCli();
-          }
+          });
           return sendJson(res, 200, snapshot());
         case "/cli/permission":
           if (!activity.decide(body.id, body.allow)) throw httpError(409, "\u8BE5\u5BA1\u6279\u4E0D\u5B58\u5728\u6216\u5DF2\u7ED3\u675F\u3002");
@@ -7181,13 +7253,14 @@ function apply(ctx) {
     }
   });
   let catalogTimer = null;
-  Promise.all([manager.ensureReady(), cli.refresh()]).then(() => {
+  const refreshCli = () => manager.channelEnabled("cli") ? cli.refresh() : Promise.resolve();
+  manager.ensureReady().then(refreshCli).then(() => {
     if (manager.disposed) return;
     if (manager.hasAccount() || manager.acp?.installed()) manager.getModels({ force: true }).catch(() => {
     });
     catalogTimer = setInterval(() => {
       if (manager.disposed || !manager.hasAccount() && !manager.acp?.installed()) return;
-      cli.refresh().then(() => manager.disposed ? void 0 : manager.getModels({ force: true })).catch((error) => {
+      refreshCli().then(() => manager.disposed ? void 0 : manager.getModels({ force: true })).catch((error) => {
         logger.warn?.(`[${ROUTE}] periodic model catalog refresh failed: ${String(error?.message || error)}`);
       });
     }, 5 * 6e4);
