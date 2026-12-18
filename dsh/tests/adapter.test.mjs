@@ -22,7 +22,7 @@ const models = [{
   maxTokens: 32768, levels: ['low', 'high', 'auto'], defaultEffort: 'auto', hidden: false,
 }]
 
-function makeHarness({ chat, visibleModels = models, acp, resolveWorkDir } = {}) {
+function makeHarness({ chat, visibleModels = models, acp, resolveWorkDir, getTrace } = {}) {
   const manager = {
     acp,
     getSessionCalls: 0,
@@ -37,6 +37,7 @@ function makeHarness({ chat, visibleModels = models, acp, resolveWorkDir } = {})
     manager,
     getAttachments: () => undefined,
     resolveWorkDir,
+    getTrace,
   })
   const adapter = new Adapter()
   adapter.testManager = manager
@@ -215,6 +216,54 @@ test('CLI native mode forwards current turn, tools and system to ACP without pro
   assert.deepEqual(seen.tools, tools)
   assert.equal(seen.sessionKey, 'integration')
   assert.equal(seen.purpose, 'chat')
+})
+
+test('CLI stream embeds generated image links and opens/finishes one trace handle for the turn', async () => {
+  const model = { ...acpModels[0], acpModelId: 'person-kimi-261111', levels: ['low', 'high'], defaultEffort: 'high' }
+  const image = 'https://p3-flow-imagex-sign.byteimg.com/tos-cn-i/rc_gen_image/puppy.png~tplv-a9rns2rl98-cgen_lwm3.png?x-signature=TEST'
+  let onTrace, begun, finished, traceUpdates = []
+  const sse = [
+    `data: ${JSON.stringify({ choices: [{ delta: { content: `给你生成了：\n\n[Ima` } }] })}\n\n`,
+    `data: ${JSON.stringify({ choices: [{ delta: { content: `ge](${image.slice(0, 60)}` } }] })}\n\n`,
+    `data: ${JSON.stringify({ choices: [{ delta: { content: `${image.slice(60)})\n\n喜欢吗？` } }] })}\n\n`,
+    'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n',
+    'data: [DONE]\n\n',
+  ].join('')
+  const acp = { async chat(input) {
+    onTrace = input.onTraceActivity
+    return new Response(sse, { headers: { 'content-type': 'text/event-stream' } })
+  } }
+  const traceHandle = {
+    update: event => traceUpdates.push(event),
+    finish: async details => { finished = details },
+  }
+  const adapter = makeHarness({
+    visibleModels: [model], acp, resolveWorkDir: () => process.cwd(),
+    getTrace: async (sessionId, meta) => { begun = { sessionId, meta }; return traceHandle },
+  })
+  const options = {
+    ...prompt, model: model.id, sessionId: 'trace-session', purpose: 'chat',
+    messages: [{ role: 'user', content: [{ type: 'text', text: '画只小狗' }] }],
+  }
+  const chunks = await Array.fromAsync(adapter.stream(options))
+  assert.deepEqual(begun, { sessionId: 'trace-session', meta: { model: model.name } })
+  assert.equal(typeof onTrace, 'function')
+  onTrace({ sessionKey: 'trace-session', origin: 'native', update: { sessionUpdate: 'tool_call', toolCallId: 't', kind: 'search', status: 'in_progress' } })
+  assert.equal(traceUpdates.length, 1)
+  const text = chunks.filter(chunk => chunk.type === 'text-delta').map(chunk => chunk.text).join('')
+  assert.equal(text, `给你生成了：\n\n![Image](${image})\n\n喜欢吗？`)
+  assert.equal(chunks.at(-1).reason.kind, 'stop')
+  assert.deepEqual(finished, { status: 'completed' })
+
+  const failingAcp = { async chat() { throw new Error('upstream unavailable') } }
+  let failureTrace
+  const failing = makeHarness({
+    visibleModels: [model], acp: failingAcp, resolveWorkDir: () => process.cwd(),
+    getTrace: async () => ({ finish: async details => { failureTrace = details } }),
+  })
+  const failedChunks = await Array.fromAsync(failing.stream(options))
+  assert.equal(failedChunks.at(-1).reason.kind, 'error')
+  assert.deepEqual(failureTrace, { status: 'failed' })
 })
 
 test('native CLI prompt keeps only current-turn text and rejects image blocks instead of silently dropping them', () => {

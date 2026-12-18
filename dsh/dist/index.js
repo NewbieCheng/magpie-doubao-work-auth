@@ -294,8 +294,8 @@ var RECOVER_AT_RE = /预计\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*(?:[T ]\s*)?(\
 var RECOVER_AT_DASH_RE = /预计\s*(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{2})\s*(?:恢复|重置)/;
 var HEAD_LIMIT = 40;
 var PROBE_LIMIT = 200;
-function resetAtOf(text, now = Date.now()) {
-  const s = String(text ?? "");
+function resetAtOf(text2, now = Date.now()) {
+  const s = String(text2 ?? "");
   const m = s.match(RECOVER_AT_RE) || s.match(RECOVER_AT_DASH_RE);
   if (!m) return void 0;
   const month = Number(m[1]);
@@ -309,8 +309,8 @@ function resetAtOf(text, now = Date.now()) {
   if (utc <= now) utc = at(thisYear + 1);
   return Math.floor(utc / 1e3);
 }
-function detectQuotaWall(text, now = Date.now()) {
-  const s = String(text ?? "");
+function detectQuotaWall(text2, now = Date.now()) {
+  const s = String(text2 ?? "");
   if (!EXHAUSTED_RE.test(s.slice(0, HEAD_LIMIT))) return null;
   if (!RECOVER_AT_WORD_RE.test(s.slice(0, 120))) return null;
   return { resetsAt: resetAtOf(s, now) };
@@ -327,10 +327,10 @@ var WALL_HEADS = [
   "\u989D\u5EA6\u5DF2\u8017\u5C3D"
 ];
 var squeeze = (s) => String(s ?? "").replace(/[\s，,。、：:]/g, "");
-function probeQuotaWall(text) {
-  const wall = detectQuotaWall(text);
+function probeQuotaWall(text2) {
+  const wall = detectQuotaWall(text2);
   if (wall) return { wall: true, hold: false, ...wall };
-  const s = String(text ?? "");
+  const s = String(text2 ?? "");
   if (s.length >= PROBE_LIMIT) return { wall: false, hold: false };
   const squeezed = squeeze(s);
   if (!squeezed) return { wall: false, hold: true };
@@ -411,16 +411,16 @@ function upstreamError(payload, fallbackStatus) {
   const challenge = isChallenge(code, payload);
   const effectiveCode = challenge ? "captcha_required" : ourCode;
   const hint = challenge ? challengeHint(payload) : CODE_HINT[ourCode];
-  const text = hint ? `${message}\uFF08${hint}\uFF09` : String(message);
-  const error = new ProviderError(text.slice(0, 500), status, effectiveCode);
+  const text2 = hint ? `${message}\uFF08${hint}\uFF09` : String(message);
+  const error = new ProviderError(text2.slice(0, 500), status, effectiveCode);
   if (ourCode === "sign_in_required" || ourCode === "sign_in_expired") error.signIn = "expired";
   return error;
 }
-function quotaWallError(text) {
-  const hit = detectQuotaWall(text);
+function quotaWallError(text2) {
+  const hit = detectQuotaWall(text2);
   if (!hit) return null;
   const error = new ProviderError(
-    String(text).trim().slice(0, 300),
+    String(text2).trim().slice(0, 300),
     429,
     "quota_exhausted"
   );
@@ -664,15 +664,15 @@ function upstreamBody(session, prepared, selected, attachments = [], reuse = voi
       append_fields: []
     });
   }
-  let text = reuse ? prepared.delta : prepared.prompt;
-  if (!text && prepared.images?.length) {
-    text = DEFAULT_IMAGE_PROMPT;
+  let text2 = reuse ? prepared.delta : prepared.prompt;
+  if (!text2 && prepared.images?.length) {
+    text2 = DEFAULT_IMAGE_PROMPT;
   }
   blocks.push({
     block_type: 1e4,
     block_id: randomUUID(),
     parent_id: "",
-    content: { text_block: { text, icon_url: "", icon_url_dark: "", summary: "" }, pc_event_block: "" },
+    content: { text_block: { text: text2, icon_url: "", icon_url_dark: "", summary: "" }, pc_event_block: "" },
     meta_info: [],
     extra_info: {},
     append_fields: []
@@ -747,36 +747,36 @@ function upstreamBody(session, prepared, selected, attachments = [], reuse = voi
     ext: { is_finish: "1", agent_mode: String(selected.agentMode), use_deep_think: String(selected.itemId) }
   };
 }
-function decodeReply(text, prepared) {
+function decodeReply(text2, prepared) {
   if (!prepared.tools) {
-    return validateStructured({ role: "assistant", content: text || null }, prepared);
+    return validateStructured({ role: "assistant", content: text2 || null }, prepared);
   }
-  const extracted = extractToolJson(text);
+  const extracted = extractToolJson(text2);
   if (extracted.value === void 0 && extracted.error) {
-    const trimmed = text.trim();
+    const trimmed = text2.trim();
     if (!trimmed.startsWith("{") && !trimmed.includes("tool_calls")) {
       if (prepared.toolChoice === "required" || typeof prepared.toolChoice === "object") {
         throw new ProviderError("\u8C46\u5305\u6CA1\u6709\u6309\u8981\u6C42\u8FD4\u56DE\u5DE5\u5177\u8C03\u7528\u3002", 502, "invalid_tool_response");
       }
-      return validateStructured({ role: "assistant", content: text || null }, prepared);
+      return validateStructured({ role: "assistant", content: text2 || null }, prepared);
     }
     const salvaged = salvageToolReply(trimmed);
     if (salvaged) return finishToolReply(salvaged, prepared);
     if (prepared.toolChoice === "required" || typeof prepared.toolChoice === "object") {
       throw new ProviderError(`\u8C46\u5305\u7684\u5DE5\u5177\u56DE\u590D\u4E0D\u662F\u5408\u6CD5 JSON\uFF1A${extracted.error.message}`, 502, "invalid_tool_response", { cause: extracted.error });
     }
-    return { role: "assistant", content: salvageContent(trimmed) || text || null };
+    return { role: "assistant", content: salvageContent(trimmed) || text2 || null };
   }
   if (extracted.value === void 0) {
     if (prepared.toolChoice === "required" || typeof prepared.toolChoice === "object") {
       throw new ProviderError("\u8C46\u5305\u6CA1\u6709\u6309\u8981\u6C42\u8FD4\u56DE\u5DE5\u5177\u8C03\u7528\u3002", 502, "invalid_tool_response");
     }
-    return validateStructured({ role: "assistant", content: text || null }, prepared);
+    return validateStructured({ role: "assistant", content: text2 || null }, prepared);
   }
   return finishToolReply(extracted.value, prepared);
 }
-function extractToolJson(text) {
-  const trimmed = String(text ?? "").trim();
+function extractToolJson(text2) {
+  const trimmed = String(text2 ?? "").trim();
   const attempts = [];
   const fenced = trimmed.match(/```[a-zA-Z]*\s*([\s\S]*?)```/);
   if (fenced) attempts.push(fenced[1].trim());
@@ -796,8 +796,8 @@ function extractToolJson(text) {
   }
   return { error };
 }
-function salvageContent(text) {
-  const match = text.match(/"content"\s*:\s*("(?:[^"\\]|\\.)*")/);
+function salvageContent(text2) {
+  const match = text2.match(/"content"\s*:\s*("(?:[^"\\]|\\.)*")/);
   if (!match) return "";
   try {
     return JSON.parse(match[1]);
@@ -805,18 +805,18 @@ function salvageContent(text) {
     return "";
   }
 }
-function salvageToolReply(text) {
-  const start = text.indexOf("tool_calls");
+function salvageToolReply(text2) {
+  const start = text2.indexOf("tool_calls");
   if (start < 0) return null;
-  const bracket = text.indexOf("[", start);
+  const bracket = text2.indexOf("[", start);
   if (bracket < 0) return null;
   const items = [];
   let depth = 0;
   let inString = false;
   let escape = false;
   let itemStart = -1;
-  for (let i = bracket; i < text.length; i++) {
-    const ch = text[i];
+  for (let i = bracket; i < text2.length; i++) {
+    const ch = text2[i];
     if (escape) {
       escape = false;
       continue;
@@ -836,7 +836,7 @@ function salvageToolReply(text) {
     } else if (ch === "}") {
       depth--;
       if (depth === 1 && itemStart >= 0) {
-        items.push(text.slice(itemStart, i + 1));
+        items.push(text2.slice(itemStart, i + 1));
         itemStart = -1;
       }
       if (depth === 0) break;
@@ -856,7 +856,7 @@ function salvageToolReply(text) {
     }
   }
   if (!calls.length) return null;
-  return { content: salvageContent(text), tool_calls: calls };
+  return { content: salvageContent(text2), tool_calls: calls };
 }
 function finishToolReply(reply, prepared) {
   const calls = Array.isArray(reply?.tool_calls) ? reply.tool_calls : [];
@@ -975,15 +975,15 @@ function blocksOf(holder) {
     return [];
   }
   if (typeof raw === "string") {
-    const text = raw.trim();
-    if (text.startsWith("[")) {
+    const text2 = raw.trim();
+    if (text2.startsWith("[")) {
       try {
-        const parsed = JSON.parse(text);
+        const parsed = JSON.parse(text2);
         if (Array.isArray(parsed)) return parsed;
       } catch {
       }
     }
-    if (text) return [{ content: { text_block: { text: raw } } }];
+    if (text2) return [{ content: { text_block: { text: raw } } }];
   }
   return [];
 }
@@ -1001,12 +1001,12 @@ async function* readDoubao(response, signal, observe = async () => {
 }, onUsage = void 0) {
   const type = response.headers.get("content-type") || "";
   if (!type.includes("text/event-stream")) {
-    const text = await response.text();
+    const text2 = await response.text();
     let payload;
     try {
-      payload = JSON.parse(text);
+      payload = JSON.parse(text2);
     } catch {
-      payload = { message: text.slice(0, 300) };
+      payload = { message: text2.slice(0, 300) };
     }
     throw upstreamError(payload);
   }
@@ -1028,10 +1028,10 @@ async function* readDoubao(response, signal, observe = async () => {
       if (type2 !== 1 && type2 !== 2) throw new ProviderError(`\u672A\u77E5\u7684\u5185\u5BB9\u5757\u64CD\u4F5C ${type2}\u3002`, 502, "invalid_stream");
       const current = { ...prior, ...block, text: prior?.text ?? "" };
       blocks.set(key, current);
-      const text = block.content?.text_block?.text;
-      if (text === void 0) continue;
-      if (typeof text !== "string") throw new ProviderError("\u8C46\u5305\u6587\u672C\u5B57\u6BB5\u7C7B\u578B\u53D1\u751F\u53D8\u5316\u3002", 502, "invalid_stream");
-      const next = type2 === 1 ? current.text + text : text;
+      const text2 = block.content?.text_block?.text;
+      if (text2 === void 0) continue;
+      if (typeof text2 !== "string") throw new ProviderError("\u8C46\u5305\u6587\u672C\u5B57\u6BB5\u7C7B\u578B\u53D1\u751F\u53D8\u5316\u3002", 502, "invalid_stream");
+      const next = type2 === 1 ? current.text + text2 : text2;
       if (!next.startsWith(current.text)) throw new ProviderError("\u8C46\u5305\u6539\u5199\u4E86\u5DF2\u53D1\u9001\u7684\u5185\u5BB9\u3002", 502, "replaced_stream");
       const delta = next.slice(current.text.length);
       current.text = next;
@@ -1097,12 +1097,12 @@ async function* readDoubao(response, signal, observe = async () => {
   if (!produced) throw new ProviderError("\u8C46\u5305\u4E8B\u4EF6\u6D41\u6CA1\u6709\u56DE\u590D\u6B63\u6587\u3002", 502, "empty_stream");
   if (reported && onUsage) onUsage(reported);
 }
-function safeJson(text) {
-  if (!text) return {};
+function safeJson(text2) {
+  if (!text2) return {};
   try {
-    return JSON.parse(text);
+    return JSON.parse(text2);
   } catch {
-    return { message: text.slice(0, 300) };
+    return { message: text2.slice(0, 300) };
   }
 }
 
@@ -1110,21 +1110,21 @@ function safeJson(text) {
 function readRate(tags) {
   const list = Array.isArray(tags) ? tags : [];
   for (const tag of list) {
-    const text = String(tag?.text ?? "").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/．/g, ".").replace(/[ｘＸ]/g, "x").trim();
-    if (!text) continue;
-    const rate = rateFromText(text);
-    if (rate !== void 0) return { rate, free: rate === 0, text };
-    if (/免费/.test(text)) return { free: true, text };
+    const text2 = String(tag?.text ?? "").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/．/g, ".").replace(/[ｘＸ]/g, "x").trim();
+    if (!text2) continue;
+    const rate = rateFromText(text2);
+    if (rate !== void 0) return { rate, free: rate === 0, text: text2 };
+    if (/免费/.test(text2)) return { free: true, text: text2 };
   }
   return { text: "" };
 }
-function rateFromText(text) {
+function rateFromText(text2) {
   const patterns = [
     /(\d+(?:\.\d+)?)\s*[xX×]/,
     /(\d+(?:\.\d+)?)\s*倍/
   ];
   for (const re of patterns) {
-    const match = text.match(re);
+    const match = text2.match(re);
     if (!match) continue;
     const rate = Number(match[1]);
     if (Number.isFinite(rate)) return rate;
@@ -1449,13 +1449,13 @@ function run(script, stdin) {
         reject(new Error(`DPAPI \u8C03\u7528\u5931\u8D25\uFF08\u9000\u51FA\u7801 ${code}\uFF09\uFF1A${Buffer.concat(stderr).toString("utf8").trim().slice(0, 400)}`));
         return;
       }
-      const text = Buffer.concat(stdout).toString("utf8").trim();
-      if (!text) {
+      const text2 = Buffer.concat(stdout).toString("utf8").trim();
+      if (!text2) {
         reject(new Error(`DPAPI \u6CA1\u6709\u8FD4\u56DE\u6570\u636E\uFF1A${Buffer.concat(stderr).toString("utf8").slice(0, 300)}`));
         return;
       }
       try {
-        resolve3(Buffer.from(text, "base64"));
+        resolve3(Buffer.from(text2, "base64"));
       } catch (cause) {
         reject(new Error(`DPAPI \u8FD4\u56DE\u7684\u5185\u5BB9\u4E0D\u662F base64\uFF1A${cause.message}`));
       }
@@ -1938,10 +1938,10 @@ async function findTeaCache(dir) {
     } catch {
       continue;
     }
-    const text = raw.toString("latin1");
+    const text2 = raw.toString("latin1");
     const pattern = /__tea_cache_tokens_(\d+)[\s\S]{0,80}?(\{"[^]*?\})(?=[^\x20-\x7e]|$)[^\x20-\x7eA-Za-z]*(?:[A-Za-z]_)?((?:https?|chrome(?:-extension)?):\/\/[^\x00-\x20"']*)?/g;
     let match;
-    while (match = pattern.exec(text)) {
+    while (match = pattern.exec(text2)) {
       try {
         const parsed = JSON.parse(match[2]);
         if (!parsed || parsed.web_id == null && parsed.user_unique_id == null) continue;
@@ -2511,12 +2511,12 @@ var DesktopSession = class {
   }
   async json(path, body, signal, params) {
     const response = await this.request(path, body, signal, params);
-    const text = await response.text();
+    const text2 = await response.text();
     let result;
     try {
-      result = JSON.parse(text);
+      result = JSON.parse(text2);
     } catch {
-      throw new ProviderError(`\u8C46\u5305\u8FD4\u56DE\u7684\u4E0D\u662F JSON\uFF1A${text.slice(0, 200)}`, 502, "invalid_response");
+      throw new ProviderError(`\u8C46\u5305\u8FD4\u56DE\u7684\u4E0D\u662F JSON\uFF1A${text2.slice(0, 200)}`, 502, "invalid_response");
     }
     if (result.code !== void 0 && result.code !== 0 || result.message === "error") {
       const payload = result.data?.error_code !== void 0 ? result.data : result;
@@ -3106,16 +3106,16 @@ async function imagexCall(token, host, action, extraQuery, body = Buffer.alloc(0
   }
   if (signal) init.signal = signal;
   const response = await upstreamFetch(`https://${host}/?${qs}`, init);
-  const text = await response.text();
+  const text2 = await response.text();
   let json;
   try {
-    json = JSON.parse(text);
+    json = JSON.parse(text2);
   } catch {
     json = void 0;
   }
   if (!response.ok || json?.ResponseMetadata?.Error) {
     const code = json?.ResponseMetadata?.Error?.Code ?? response.status;
-    const msg = json?.ResponseMetadata?.Error?.Message ?? text.slice(0, 200);
+    const msg = json?.ResponseMetadata?.Error?.Message ?? text2.slice(0, 200);
     throw new ProviderError(`\u56FE\u7247${action === "ApplyImageUpload" ? "\u4E0A\u4F20\u7533\u8BF7" : "\u63D0\u4EA4"}\u5931\u8D25\uFF1A${code} ${msg}`, 502, "image_upload_failed");
   }
   return json?.Result ?? {};
@@ -3225,9 +3225,9 @@ async function uploadImage(session, image, signal) {
 import { basename } from "node:path";
 var MAX_BYTES = 20 * 1024 * 1024;
 async function loadImage(url, signal) {
-  const text = String(url || "");
-  if (!text) throw new ProviderError("\u56FE\u7247\u5730\u5740\u4E3A\u7A7A\u3002", 400, "invalid_image");
-  const dataMatch = text.match(/^data:([^;,]+)?(;base64)?,(.*)$/s);
+  const text2 = String(url || "");
+  if (!text2) throw new ProviderError("\u56FE\u7247\u5730\u5740\u4E3A\u7A7A\u3002", 400, "invalid_image");
+  const dataMatch = text2.match(/^data:([^;,]+)?(;base64)?,(.*)$/s);
   if (dataMatch) {
     const mime = dataMatch[1] || "image/png";
     if (!/^image\//.test(mime)) throw new ProviderError(`\u4E0D\u652F\u6301\u7684\u5185\u5BB9\u7C7B\u578B ${mime}\u3002`, 400, "unsupported_image");
@@ -3240,18 +3240,18 @@ async function loadImage(url, signal) {
     if (data.length > MAX_BYTES) throw new ProviderError("\u56FE\u7247\u8D85\u8FC7 20MB\u3002", 400, "image_too_large");
     return { data, name: `image.${mime.split("/")[1] || "png"}` };
   }
-  if (/^https?:\/\//i.test(text)) {
-    const response = await upstreamFetch(text, { signal: signal ?? AbortSignal.timeout(6e4) });
+  if (/^https?:\/\//i.test(text2)) {
+    const response = await upstreamFetch(text2, { signal: signal ?? AbortSignal.timeout(6e4) });
     if (!response.ok) throw new ProviderError(`\u4E0B\u8F7D\u56FE\u7247\u5931\u8D25\uFF08${response.status}\uFF09\u3002`, 400, "image_download_failed");
     const length = Number(response.headers.get("content-length") || 0);
     if (length > MAX_BYTES) throw new ProviderError("\u56FE\u7247\u8D85\u8FC7 20MB\u3002", 400, "image_too_large");
     const data = Buffer.from(await response.arrayBuffer());
     if (data.length > MAX_BYTES) throw new ProviderError("\u56FE\u7247\u8D85\u8FC7 20MB\u3002", 400, "image_too_large");
-    const name2 = basename(new URL(text).pathname) || "image.png";
+    const name2 = basename(new URL(text2).pathname) || "image.png";
     return { data, name: name2 };
   }
   const { readFile: readFile7 } = await import("node:fs/promises");
-  const path = text.startsWith("file://") ? new URL(text).pathname : text;
+  const path = text2.startsWith("file://") ? new URL(text2).pathname : text2;
   try {
     const data = await readFile7(path);
     if (data.length > MAX_BYTES) throw new ProviderError("\u56FE\u7247\u8D85\u8FC7 20MB\u3002", 400, "image_too_large");
@@ -3321,14 +3321,14 @@ function responsesToChat(body) {
 }
 function messageToOutput(message, model) {
   const items = [];
-  const text = typeof message?.content === "string" ? message.content : "";
-  if (text) {
+  const text2 = typeof message?.content === "string" ? message.content : "";
+  if (text2) {
     items.push({
       type: "message",
       id: `msg_${randomUUID5().replaceAll("-", "")}`,
       status: "completed",
       role: "assistant",
-      content: [{ type: "output_text", text, annotations: [] }]
+      content: [{ type: "output_text", text: text2, annotations: [] }]
     });
   }
   for (const call of message?.tool_calls ?? []) {
@@ -3377,7 +3377,7 @@ data: ${JSON.stringify(data)}
         type: "response.created",
         response: { id: responseId, object: "response", created_at: meta.created, status: "in_progress", model: meta.model, output: [] }
       }));
-      let text = "";
+      let text2 = "";
       const raw = [];
       try {
         while (true) {
@@ -3390,7 +3390,7 @@ data: ${JSON.stringify(data)}
           if (buffered) {
             continue;
           }
-          text += piece;
+          text2 += piece;
           controller.enqueue(send("response.output_text.delta", {
             type: "response.output_text.delta",
             item_id: itemId,
@@ -3424,7 +3424,7 @@ data: ${JSON.stringify(data)}
         try {
           const message = decode(raw.join(""), prepared);
           toolCalls = message.tool_calls ?? [];
-          text = message.content ?? "";
+          text2 = message.content ?? "";
         } catch (error) {
           controller.enqueue(send("response.failed", {
             type: "response.failed",
@@ -3454,13 +3454,13 @@ data: ${JSON.stringify(data)}
           content_index: 0,
           part: { type: "output_text", text: "", annotations: [] }
         }));
-        if (buffered && text) {
+        if (buffered && text2) {
           controller.enqueue(send("response.output_text.delta", {
             type: "response.output_text.delta",
             item_id: itemId,
             output_index: 0,
             content_index: 0,
-            delta: text
+            delta: text2
           }));
         }
       }
@@ -3469,7 +3469,7 @@ data: ${JSON.stringify(data)}
         item_id: itemId,
         output_index: 0,
         content_index: 0,
-        text
+        text: text2
       }));
       const output = [];
       if (toolCalls.length) {
@@ -3507,14 +3507,14 @@ data: ${JSON.stringify(data)}
           }));
           output.push(item);
         }
-        if (text) {
-          const msg = { type: "message", id: itemId, status: "completed", role: "assistant", content: [{ type: "output_text", text, annotations: [] }] };
+        if (text2) {
+          const msg = { type: "message", id: itemId, status: "completed", role: "assistant", content: [{ type: "output_text", text: text2, annotations: [] }] };
           controller.enqueue(send("response.content_part.done", {
             type: "response.content_part.done",
             item_id: itemId,
             output_index: 0,
             content_index: 0,
-            part: { type: "output_text", text, annotations: [] }
+            part: { type: "output_text", text: text2, annotations: [] }
           }));
           controller.enqueue(send("response.output_item.done", { type: "response.output_item.done", output_index: toolCalls.length, item: msg }));
           output.push(msg);
@@ -3525,9 +3525,9 @@ data: ${JSON.stringify(data)}
           item_id: itemId,
           output_index: 0,
           content_index: 0,
-          part: { type: "output_text", text, annotations: [] }
+          part: { type: "output_text", text: text2, annotations: [] }
         }));
-        const msg = { type: "message", id: itemId, status: "completed", role: "assistant", content: [{ type: "output_text", text, annotations: [] }] };
+        const msg = { type: "message", id: itemId, status: "completed", role: "assistant", content: [{ type: "output_text", text: text2, annotations: [] }] };
         controller.enqueue(send("response.output_item.done", { type: "response.output_item.done", output_index: 0, item: msg }));
         output.push(msg);
       }
@@ -3540,7 +3540,7 @@ data: ${JSON.stringify(data)}
           status: "completed",
           model: meta.model,
           output,
-          usage: usageOf2(text)
+          usage: usageOf2(text2)
         }
       }));
       controller.close();
@@ -3559,14 +3559,14 @@ data: ${JSON.stringify(data)}
 import { randomUUID as randomUUID6 } from "node:crypto";
 import { mkdir as mkdir4, readdir as readdir3, writeFile as writeFile5 } from "node:fs/promises";
 import { join as join7 } from "node:path";
-function redactText(text) {
-  if (typeof text !== "string") return text;
-  const cleaned = scrubSecrets(text);
+function redactText(text2) {
+  if (typeof text2 !== "string") return text2;
+  const cleaned = scrubSecrets(text2);
   if (cleaned.length <= 200) return cleaned;
   return `[${cleaned.length} chars] ${cleaned.slice(0, 120)}\u2026`;
 }
-function scrubSecrets(text) {
-  let out = text;
+function scrubSecrets(text2) {
+  let out = text2;
   out = out.replace(
     /\b(api[_-]?key|token|secret|password|passwd|pwd|authorization|cookie|sessionid|sessionid_ss)\b(\s*[:=]\s*["']?)([A-Za-z0-9_\-./+=]{12,})/gi,
     (_m, name2, sep) => `${name2}${sep}[REDACTED]`
@@ -3581,11 +3581,11 @@ function redactBody(body) {
   const out = structuredClone(body);
   for (const message of Array.isArray(out.messages) ? out.messages : []) {
     for (const block of Array.isArray(message.content_block) ? message.content_block : []) {
-      const text = block?.content?.text_block?.text;
-      if (typeof text === "string") block.content.text_block.text = redactText(text);
-      const text2 = block?.content?.attachment_block;
-      if (text2 && typeof text2 === "object") {
-        for (const a of Array.isArray(text2.attachments) ? text2.attachments : []) {
+      const text2 = block?.content?.text_block?.text;
+      if (typeof text2 === "string") block.content.text_block.text = redactText(text2);
+      const text22 = block?.content?.attachment_block;
+      if (text22 && typeof text22 === "object") {
+        for (const a of Array.isArray(text22.attachments) ? text22.attachments : []) {
           if (typeof a?.url === "string" && a.url.length > 200) a.url = `[${a.url.length} chars]`;
         }
       }
@@ -3824,8 +3824,8 @@ async function chat(session, input, init = {}) {
       return Response.json(completion);
     }
     if (isResponses) {
-      const finalUsage = (text) => {
-        const u = buildUsage(prepared, text, upstreamUsage, sentChars);
+      const finalUsage = (text2) => {
+        const u = buildUsage(prepared, text2, upstreamUsage, sentChars);
         return {
           input_tokens: u.prompt_tokens,
           output_tokens: u.completion_tokens,
@@ -3864,8 +3864,8 @@ function logTimeline(timeline, prepared, tag) {
   ].filter(Boolean).join("\uFF0C");
   console.warn(`[doubao] \u8BF7\u6C42${tag} \u603B\u8017\u65F6 ${total}ms\uFF08${segs}${extra ? "\uFF0C" + extra : ""}\uFF09`);
 }
-function looksLikeToolJson(text) {
-  const head = String(text ?? "").trimStart();
+function looksLikeToolJson(text2) {
+  const head = String(text2 ?? "").trimStart();
   if (!head) return false;
   if (head.startsWith("{")) return true;
   if (head.startsWith("```")) return /^```(?:json)?\s*\{/i.test(head);
@@ -3878,8 +3878,8 @@ function looksLikeToolJson(text) {
   }
   return false;
 }
-function decided(text) {
-  const head = String(text ?? "").trimStart();
+function decided(text2) {
+  const head = String(text2 ?? "").trimStart();
   if (!head) return false;
   if (head.startsWith("{")) return true;
   if (head.startsWith("`")) {
@@ -3975,18 +3975,18 @@ function sseResponse(source, meta, prepared, abort, getUsage = () => void 0, sen
           }
         }
         if (canceled) return;
-        const text = pendingText;
+        const text2 = pendingText;
         const total = Date.now() - startedAt;
         if (total > 5e3) {
           console.warn(
-            `[doubao] \u5DE5\u5177\u8C03\u7528\u6574\u6BB5\u8017\u65F6 ${total}ms\uFF08\u4E0A\u6E38\u9996\u5757 ${upstreamFirstAt}ms\uFF0C\u56DE\u590D ${text.length} \u5B57\uFF09\u3002\u5DE5\u5177\u8C03\u7528\u5FC5\u987B\u6536\u5B8C\u624D\u80FD\u89E3\u6790\uFF0C\u8FD9\u6BB5\u7B49\u5F85\u65E0\u6CD5\u907F\u514D\u3002`
+            `[doubao] \u5DE5\u5177\u8C03\u7528\u6574\u6BB5\u8017\u65F6 ${total}ms\uFF08\u4E0A\u6E38\u9996\u5757 ${upstreamFirstAt}ms\uFF0C\u56DE\u590D ${text2.length} \u5B57\uFF09\u3002\u5DE5\u5177\u8C03\u7528\u5FC5\u987B\u6536\u5B8C\u624D\u80FD\u89E3\u6790\uFF0C\u8FD9\u6BB5\u7B49\u5F85\u65E0\u6CD5\u907F\u514D\u3002`
           );
         }
-        const message = decodeReply(text, prepared);
+        const message = decodeReply(text2, prepared);
         const delta = { role: "assistant" };
         if (message.content) delta.content = message.content;
         if (message.tool_calls) delta.tool_calls = message.tool_calls.map((call, index) => ({ index, ...call }));
-        output += text;
+        output += text2;
         if (delta.content || delta.tool_calls) emit(controller, delta);
         closeWithDone(controller, message.tool_calls ? "tool_calls" : "stop");
         return;
@@ -4052,14 +4052,14 @@ function cacheDetail(promptTokens, prepared, sentChars) {
   const hit = Math.min(promptTokens, Math.round(promptTokens * (total - sentChars) / total));
   return hit > 0 ? { prompt_tokens_details: { cached_tokens: hit } } : { prompt_tokens_details: { cached_tokens: 0 } };
 }
-function estimateTokens(text) {
-  if (!text) return 0;
+function estimateTokens(text2) {
+  if (!text2) return 0;
   let cjk = 0;
-  for (const ch of text) {
+  for (const ch of text2) {
     const code = ch.codePointAt(0);
     if (code >= 12352 && code <= 12543 || code >= 13312 && code <= 40959 || code >= 44032 && code <= 55215 || code >= 63744 && code <= 64255 || code >= 65280 && code <= 65519) cjk += 1;
   }
-  return Math.ceil(cjk + (text.length - cjk) / 4);
+  return Math.ceil(cjk + (text2.length - cjk) / 4);
 }
 
 // src/accounts.js
@@ -4067,9 +4067,9 @@ import { mkdir as mkdir5, readFile as readFile6, rename as rename4, unlink as un
 import { dirname as dirname2 } from "node:path";
 
 // src/magpie/cookie-import.mjs
-function parseCookieHeader(text) {
+function parseCookieHeader(text2) {
   const out = {};
-  const body = String(text || "").replace(/^\s*cookie\s*:\s*/i, "");
+  const body = String(text2 || "").replace(/^\s*cookie\s*:\s*/i, "");
   for (const part of body.split(";")) {
     const index = part.indexOf("=");
     if (index <= 0) continue;
@@ -4080,8 +4080,8 @@ function parseCookieHeader(text) {
   }
   return out;
 }
-function cookiesFromHeader(text, { domain = "doubao.com" } = {}) {
-  const parsed = parseCookieHeader(text);
+function cookiesFromHeader(text2, { domain = "doubao.com" } = {}) {
+  const parsed = parseCookieHeader(text2);
   if (!parsed.sessionid && !parsed.sessionid_ss) {
     throw new Error("Cookie \u91CC\u6CA1\u6709 sessionid \u6216 sessionid_ss\u3002\u8BF7\u5728\u8C46\u5305\u7F51\u9875\u767B\u5F55\u540E\uFF0C\u4ECE\u5F00\u53D1\u8005\u5DE5\u5177\u590D\u5236\u5B8C\u6574 Cookie\u3002");
   }
@@ -4284,8 +4284,8 @@ var sleep = (ms, signal) => new Promise((resolve3, reject) => {
 });
 function publicError(error, fallback = "\u64CD\u4F5C\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002") {
   const message = typeof error === "string" ? error : error?.message;
-  const text = String(message || fallback).trim();
-  return text.length > 600 ? `${text.slice(0, 600)}\u2026` : text;
+  const text2 = String(message || fallback).trim();
+  return text2.length > 600 ? `${text2.slice(0, 600)}\u2026` : text2;
 }
 function normalizeModelOverride(raw) {
   if (!raw || typeof raw !== "object") return null;
@@ -4326,10 +4326,10 @@ function modelSignature(models) {
   ].join(":")).join("|");
 }
 function maskUid(uid) {
-  const text = String(uid || "");
-  if (!text) return "";
-  if (text.length <= 4) return `${text.slice(0, 1)}***`;
-  return `${text.slice(0, 2)}${"*".repeat(Math.min(6, Math.max(3, text.length - 4)))}${text.slice(-2)}`;
+  const text2 = String(uid || "");
+  if (!text2) return "";
+  if (text2.length <= 4) return `${text2.slice(0, 1)}***`;
+  return `${text2.slice(0, 2)}${"*".repeat(Math.min(6, Math.max(3, text2.length - 4)))}${text2.slice(-2)}`;
 }
 function toPublicAccount(meta) {
   if (!meta?.uid) return null;
@@ -4361,13 +4361,13 @@ function normalizeQuotaForUi(raw) {
   for (const w of raw?.windows ?? []) {
     if (!w || typeof w !== "object") continue;
     if (String(w.name || "").startsWith("\u6BCF\u65E5\u7B7E\u5230")) {
-      const text = String(w.name).replace(/^每日签到[（(]?/, "").replace(/[）)]$/, "");
+      const text2 = String(w.name).replace(/^每日签到[（(]?/, "").replace(/[）)]$/, "");
       windows.push({
         name: "\u6BCF\u65E5\u7B7E\u5230",
-        display: text || "\u6BCF\u65E5\u7B7E\u5230",
+        display: text2 || "\u6BCF\u65E5\u7B7E\u5230",
         kind: "checkin",
         checkin: {
-          text: text || "\u6BCF\u65E5\u7B7E\u5230",
+          text: text2 || "\u6BCF\u65E5\u7B7E\u5230",
           note: w.usedNote ?? "",
           ...w.streak !== void 0 ? { streak: w.streak } : {},
           ...w.credit !== void 0 ? { credit: w.credit } : {}
@@ -4671,11 +4671,11 @@ var AccountManager = class {
   }
   async loginWithCookie(cookieText) {
     await this.ensureReady();
-    const text = String(cookieText ?? "").trim();
-    if (!text) return { ok: false, error: "\u8BF7\u7C98\u8D34\u8C46\u5305\u7F51\u9875\u7684 Cookie\u3002" };
-    if (text.length > 128 * 1024) return { ok: false, error: "Cookie \u5185\u5BB9\u8FC7\u957F\uFF0C\u8BF7\u786E\u8BA4\u53EA\u7C98\u8D34\u4E86 doubao.com \u7684 Cookie\u3002" };
+    const text2 = String(cookieText ?? "").trim();
+    if (!text2) return { ok: false, error: "\u8BF7\u7C98\u8D34\u8C46\u5305\u7F51\u9875\u7684 Cookie\u3002" };
+    if (text2.length > 128 * 1024) return { ok: false, error: "Cookie \u5185\u5BB9\u8FC7\u957F\uFF0C\u8BF7\u786E\u8BA4\u53EA\u7C98\u8D34\u4E86 doubao.com \u7684 Cookie\u3002" };
     try {
-      const cookies = cookiesFromHeader(text);
+      const cookies = cookiesFromHeader(text2);
       const account = await this.completeLogin(cookies, {
         profile: "cookie-import",
         clientInfo: clientInfoFromCookies(cookies)
@@ -5235,7 +5235,7 @@ var AccountManager = class {
     };
     return {
       ok: true,
-      version: "0.7.0",
+      version: "0.8.0",
       channels: { ...this.settings.channels },
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
@@ -5337,8 +5337,8 @@ var AcpClient = class {
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk2) => {
       if (this.child !== child) return;
-      const text = String(chunk2).trim();
-      if (text && !/正在拉取必要资源/.test(text)) this.lastStderr = text.slice(0, 500);
+      const text2 = String(chunk2).trim();
+      if (text2 && !/正在拉取必要资源/.test(text2)) this.lastStderr = text2.slice(0, 500);
     });
     const onGone = (reason) => {
       if (this.child !== child) return;
@@ -5358,7 +5358,7 @@ var AcpClient = class {
     try {
       const info = await this.request("initialize", {
         protocolVersion: 1,
-        clientInfo: { name: "dsh-doubao-work", version: "0.7.0" },
+        clientInfo: { name: "dsh-doubao-work", version: "0.8.0" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
       }, START_TIMEOUT_MS);
       if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError("CLI \u63E1\u624B\u5931\u8D25\u6216\u534F\u8BAE\u7248\u672C\u4E0D\u517C\u5BB9\u3002", 502, "acp_protocol_error");
@@ -5524,11 +5524,11 @@ var AcpClient = class {
     });
   }
   /** 发一条消息。内容通过 onUpdate 流式回来，这里只等最终 stopReason。 */
-  async prompt(sessionId, text, timeoutMs = DEFAULT_TIMEOUT_MS) {
+  async prompt(sessionId, text2, timeoutMs = DEFAULT_TIMEOUT_MS) {
     await this.ensureStarted();
     return this.request("session/prompt", {
       sessionId,
-      prompt: [{ type: "text", text }]
+      prompt: [{ type: "text", text: text2 }]
     }, timeoutMs);
   }
   /**
@@ -5681,8 +5681,8 @@ async function chatAcp(deps, input, init = {}) {
   const request = new Request(input, init);
   const signal = init.signal ?? request.signal;
   const body = await request.json();
-  const text = lastUserText(body.messages);
-  if (!text.trim()) return jsonError(new ProviderError("\u8BF7\u8F93\u5165\u6587\u5B57\u3002", 400, "invalid_request"));
+  const text2 = lastUserText(body.messages);
+  if (!text2.trim()) return jsonError(new ProviderError("\u8BF7\u8F93\u5165\u6587\u5B57\u3002", 400, "invalid_request"));
   signal.throwIfAborted();
   const { client } = deps;
   const stopPreparing = () => client.stop();
@@ -5765,7 +5765,7 @@ async function chatAcp(deps, input, init = {}) {
       });
       signal.addEventListener("abort", cancel, { once: true });
       armIdle();
-      client.prompt(sessionId, text, deps.hardMs ?? DEFAULT_HARD_MS).then((result) => {
+      client.prompt(sessionId, text2, deps.hardMs ?? DEFAULT_HARD_MS).then((result) => {
         if (closed) return;
         if (result?.stopReason === "cancelled") return close(new ProviderError("\u8C46\u5305 CLI \u5DF2\u53D6\u6D88\u751F\u6210\u3002", 499, "acp_cancelled"));
         delta({}, result?.stopReason === "max_tokens" ? "length" : "stop");
@@ -5776,7 +5776,7 @@ async function chatAcp(deps, input, init = {}) {
           completion_tokens: usage.outputTokens,
           estimated: false,
           total_tokens: usage.totalTokens ?? usage.inputTokens + usage.outputTokens
-        } : { ...usageOf(text.length, chars), estimated: true } });
+        } : { ...usageOf(text2.length, chars), estimated: true } });
         close();
       }).catch((error) => close(error));
     },
@@ -5802,9 +5802,9 @@ var scriptPath = () => fileURLToPath(new URL("./mcp-bridge-child.mjs", import.me
 var safeName = (name2) => String(name2).replace(/[^a-zA-Z0-9_-]/g, "_").replace(/^_+$/, "tool") || "tool";
 function sendJson(res, status, value) {
   if (res.writableEnded) return;
-  const text = JSON.stringify(value);
+  const text2 = JSON.stringify(value);
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-  res.end(text);
+  res.end(text2);
 }
 function mcpContent(result) {
   const out = [];
@@ -5818,8 +5818,8 @@ function mcpContent(result) {
     }
   }
   if (!out.length) {
-    const text = typeof result?.text === "string" ? result.text : typeof result?.output === "string" ? result.output : result == null ? "" : JSON.stringify(result, null, 2);
-    if (text) out.push({ type: "text", text });
+    const text2 = typeof result?.text === "string" ? result.text : typeof result?.output === "string" ? result.output : result == null ? "" : JSON.stringify(result, null, 2);
+    if (text2) out.push({ type: "text", text: text2 });
   }
   return out;
 }
@@ -6073,7 +6073,7 @@ var ToolBridge = class {
 
 // src/acp.js
 var emptyCatalog = () => ({ at: 0, models: [], error: null, probed: false });
-var loginRequired = (text) => /login_required|未登录|还没登录|请先?登录|auth_unavailable|Authentication required|doubao login/i.test(String(text || ""));
+var loginRequired = (text2) => /login_required|未登录|还没登录|请先?登录|auth_unavailable|Authentication required|doubao login/i.test(String(text2 || ""));
 var optionValue = (info, id) => info?.configOptions?.find((option) => option.id === id)?.currentValue;
 var BRIDGE_PREFIX = `${MCP_SERVER_NAME} / `;
 var TOOL_POLICY = [
@@ -6203,7 +6203,7 @@ var AcpManager = class {
     if (this.isBridgeToolCall(toolCall) && once) return allowPermission(once.optionId);
     return denyPermission();
   }
-  async chat({ model, rawModelId, effort, prompt, cwd, sessionKey, signal, tools = [], system, purpose, onToolActivity }) {
+  async chat({ model, rawModelId, effort, prompt, cwd, sessionKey, signal, tools = [], system, purpose, onToolActivity, onTraceActivity }) {
     signal?.throwIfAborted();
     if (this.disposed || !this.installed()) throw new ProviderError("\u627E\u4E0D\u5230\u53EF\u7528\u7684\u8C46\u5305 CLI\u3002", 503, "acp_cli_missing");
     if (this.cli && !this.cli.status().loggedIn) throw new ProviderError("\u8BF7\u5148\u767B\u5F55\u8C46\u5305 CLI\u3002", 401, "login_required");
@@ -6301,8 +6301,8 @@ var AcpManager = class {
       controller.abort();
     };
     try {
-      let text = prompt;
-      if (lease) text = TOOL_POLICY + text;
+      let text2 = prompt;
+      if (lease) text2 = TOOL_POLICY + text2;
       const configureSession = async (sessionId, info) => {
         if (info) {
           if (optionValue(info, "model") == null) {
@@ -6348,17 +6348,27 @@ var AcpManager = class {
             onToolActivity?.(update);
           } catch {
           }
-          try {
-            this.onActivity?.({ sessionKey, update });
-          } catch {
-          }
           const event = update?.sessionUpdate;
-          if (event !== "tool_call" && event !== "tool_call_update") return;
+          if (event !== "tool_call" && event !== "tool_call_update") {
+            try {
+              this.onActivity?.({ sessionKey, update });
+            } catch {
+            }
+            return;
+          }
           const toolId = typeof update.toolCallId === "string" ? update.toolCallId : null;
           let origin = toolId ? toolOrigins.get(toolId) : void 0;
           if (toolId && (event === "tool_call" || origin === void 0 && (update.title !== void 0 || update.kind !== void 0))) {
             origin = this.isBridgeToolCall(update) ? "bridge" : "native";
             toolOrigins.set(toolId, origin);
+          }
+          try {
+            this.onActivity?.({ sessionKey, update, ...origin ? { origin } : {} });
+          } catch {
+          }
+          try {
+            onTraceActivity?.({ sessionKey, update, ...origin ? { origin } : {} });
+          } catch {
           }
           if (origin === "native" || event === "tool_call" && !this.isBridgeToolCall(update)) {
             const label = typeof update.title === "string" && update.title.trim() ? update.title.trim().slice(0, 80) : String(update.kind || "unknown");
@@ -6371,7 +6381,7 @@ var AcpManager = class {
         onFinish: finish
       }, "https://www.doubao.com/v1/chat/completions", {
         method: "POST",
-        body: JSON.stringify({ model, messages: [{ role: "user", content: text }] }),
+        body: JSON.stringify({ model, messages: [{ role: "user", content: text2 }] }),
         signal: turn.signal
       });
       if (!response.ok) finish();
@@ -6546,10 +6556,10 @@ var DoubaoCli = class {
       if (id !== this.refreshId) return this.status();
       this.version = version.value?.match(/\b\d+\.\d+\.\d+\b/)?.[0];
       if (auth.status === "rejected") throw auth.reason;
-      const text = auth.value;
-      if (signedOut.test(text)) throw loginRequired2();
-      if (!/登录成功|已登录|^logged[ _-]in\b|^authenticated\b/im.test(text)) throw cliError("\u65E0\u6CD5\u786E\u8BA4\u8C46\u5305 CLI \u767B\u5F55\u72B6\u6001\u3002");
-      const user = text.match(/(?:用户\s*ID|user[_ ]?id)\s*[:：]\s*(\S+)/i)?.[1];
+      const text2 = auth.value;
+      if (signedOut.test(text2)) throw loginRequired2();
+      if (!/登录成功|已登录|^logged[ _-]in\b|^authenticated\b/im.test(text2)) throw cliError("\u65E0\u6CD5\u786E\u8BA4\u8C46\u5305 CLI \u767B\u5F55\u72B6\u6001\u3002");
+      const user = text2.match(/(?:用户\s*ID|user[_ ]?id)\s*[:：]\s*(\S+)/i)?.[1];
       this._update("logged_in", void 0, user && createHash7("sha256").update(user).digest("hex"));
     } catch (error) {
       if (id === this.refreshId) this._update(error.code === "login_required" ? "logged_out" : "error", error.message);
@@ -6749,8 +6759,293 @@ var Activity = class {
   }
 };
 
-// src/conversion.js
+// src/cli-trace.js
 import { randomUUID as randomUUID12 } from "node:crypto";
+
+// src/cli-trace-state.mjs
+var CLI_TRACE_RECORD = "plugin:dsh-doubao-work/cli-activity";
+var CLI_TRACE_VERSION = 1;
+var CLI_TRACE_MAX_TOOLS = 64;
+var CLI_TOOL_KINDS = Object.freeze(["read", "search", "execute", "edit", "delete", "move", "fetch", "other"]);
+var CLI_TOOL_STATUSES = Object.freeze(["pending", "in_progress", "completed", "failed"]);
+var CLI_TRACE_STATUSES = Object.freeze(["completed", "failed", "cancelled"]);
+var text = (value, max) => typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
+function finite(value) {
+  return typeof value === "number" && Number.isFinite(value) ? value : void 0;
+}
+function foldCliTrace(state, payload, meta = {}) {
+  if (!payload || typeof payload !== "object") return state;
+  const seq = finite(meta.seq) ?? finite(state?.seq) ?? 0;
+  const eventAt = finite(meta.time) ?? finite(payload.at) ?? 0;
+  if (payload.phase === "begin") {
+    if (state) return state;
+    return {
+      seq,
+      traceId: text(payload.traceId, 100),
+      model: text(payload.model, 90),
+      startedAt: finite(payload.at) ?? eventAt,
+      status: "running",
+      tools: []
+    };
+  }
+  if (!state || payload.phase !== "tool" && payload.phase !== "finish") return state;
+  if (payload.traceId !== state.traceId) return state;
+  if (payload.phase === "finish") {
+    if (state.status !== "running") return state;
+    const at = finite(payload.at) ?? eventAt;
+    const durationMs = Math.max(0, finite(payload.durationMs) ?? at - state.startedAt);
+    return {
+      ...state,
+      status: CLI_TRACE_STATUSES.includes(payload.status) ? payload.status : "completed",
+      endedAt: state.startedAt + durationMs,
+      durationMs
+    };
+  }
+  if (state.status !== "running" || !payload.tool || typeof payload.tool.id !== "string" || !payload.tool.id) return state;
+  const incoming = payload.tool;
+  const id = text(incoming.id, 140);
+  if (!id) return state;
+  const index = state.tools.findIndex((tool) => tool.id === id);
+  if (index < 0 && state.tools.length >= CLI_TRACE_MAX_TOOLS) return state;
+  const previous = index < 0 ? { id, title: "CLI \u5DE5\u5177\u6D3B\u52A8", kind: "other", status: "pending" } : state.tools[index];
+  const next = { ...previous };
+  const title = text(incoming.title, 120);
+  if (title) next.title = title;
+  if (CLI_TOOL_KINDS.includes(incoming.kind)) next.kind = incoming.kind;
+  if (CLI_TOOL_STATUSES.includes(incoming.status)) next.status = incoming.status;
+  if (typeof incoming.summary === "string") {
+    const summary = text(incoming.summary, 360);
+    if (summary) next.summary = summary;
+    else delete next.summary;
+  }
+  if (index >= 0 && next.title === previous.title && next.kind === previous.kind && next.status === previous.status && next.summary === previous.summary) return state;
+  const tools = index < 0 ? [...state.tools, next] : state.tools.map((tool, i) => i === index ? next : tool);
+  return { ...state, tools };
+}
+
+// src/cli-trace.js
+var MAX_REDACTED = 320;
+var SUMMARY_FIELDS = Object.freeze([
+  "command",
+  "cmd",
+  "script",
+  "shell",
+  "path",
+  "file_path",
+  "filePath",
+  "target_file",
+  "pattern",
+  "glob",
+  "query",
+  "url",
+  "description",
+  "agent",
+  "subagent_type"
+]);
+function redactTraceText(value, max = MAX_REDACTED) {
+  if (typeof value !== "string" && typeof value !== "number") return "";
+  let out = String(value);
+  if (out.length > max * 8) out = `${out.slice(0, max * 8)}\u2026`;
+  out = out.replace(/([?&](?:x-)?(?:signature|sig|token|access_token|api[_-]?key|authorization|auth|key|secret|expires)=)[^&#\s]+/gi, "$1[REDACTED]").replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{10,}/gi, "$1[REDACTED]").replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, "[REDACTED]").replace(/\b(?:sk|rk|pk)-(?:proj-)?[A-Za-z0-9_-]{14,}\b/g, "[REDACTED]").replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{18,}\b/g, "[REDACTED]").replace(/\bgithub_pat_[A-Za-z0-9_]{18,}\b/g, "[REDACTED]").replace(/\b((?:[A-Z][A-Z0-9_]*)?(?:TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|APIKEY|ACCESS_KEY|AUTHORIZATION|CREDENTIALS?)\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s;&|]+)/gi, "$1[REDACTED]").replace(/((?:--?|\/)(?:password|passwd|pwd|token|secret|api[-_]?key|authorization|auth|access[-_]?token|credentials?)(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s;&|]+)/gi, "$1[REDACTED]");
+  out = out.replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+  return out.length > max ? `${out.slice(0, Math.max(1, max - 1))}\u2026` : out;
+}
+function parseMaybeJson(value) {
+  if (typeof value !== "string") return value;
+  const raw = value.trim();
+  if (!raw || raw.length > 64e3 || !/^[{["]/.test(raw)) return void 0;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return void 0;
+  }
+}
+function summarizeToolInput(rawInput) {
+  if (rawInput === void 0 || rawInput === null) return void 0;
+  if (typeof rawInput === "string") {
+    const parsed = parseMaybeJson(rawInput);
+    if (parsed !== void 0) return summarizeToolInput(parsed);
+    const value = redactTraceText(rawInput);
+    return value || void 0;
+  }
+  if (typeof rawInput !== "object" || Array.isArray(rawInput)) return void 0;
+  const parts = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const field of SUMMARY_FIELDS) {
+    if (!Object.hasOwn(rawInput, field)) continue;
+    const raw = rawInput[field];
+    if (typeof raw !== "string" && typeof raw !== "number") continue;
+    let value = redactTraceText(String(raw));
+    if (!value) continue;
+    if (field === "url") {
+      try {
+        const url = new URL(value);
+        if (url.protocol === "https:" || url.protocol === "http:") value = `${url.origin}${url.pathname}`;
+      } catch {
+      }
+    }
+    if (!value || seen.has(value)) continue;
+    seen.add(value);
+    parts.push(value);
+    if (parts.length >= 2) break;
+  }
+  return parts.length ? parts.join(" \xB7 ") : void 0;
+}
+function traceToolUpdate(update) {
+  if (!update || update.sessionUpdate !== "tool_call" && update.sessionUpdate !== "tool_call_update") return void 0;
+  if (typeof update.toolCallId !== "string" || !update.toolCallId.trim()) return void 0;
+  const tool = { id: update.toolCallId.trim().slice(0, 140) };
+  const title = redactTraceText(typeof update.title === "string" ? update.title : "", 120);
+  if (title) tool.title = title;
+  if (CLI_TOOL_KINDS.includes(update.kind)) tool.kind = update.kind;
+  if (CLI_TOOL_STATUSES.includes(update.status)) tool.status = update.status;
+  const summary = summarizeToolInput(update.rawInput);
+  if (summary) tool.summary = summary;
+  return { id: tool.id, ...tool };
+}
+var NOOP_HANDLE = Object.freeze({ finish: async () => false });
+async function defaultLoadAppender() {
+  for (const specifier of ["@deepseek-ai/dsh-session-store", "@deepseek-ai/dsh-session"]) {
+    try {
+      const module = await import(specifier);
+      if (typeof module?.appendPluginRecord === "function") return module.appendPluginRecord;
+    } catch {
+    }
+  }
+  return void 0;
+}
+var CliTrace = class {
+  constructor({ ctx, logger = console, loadAppender = defaultLoadAppender } = {}) {
+    this.ctx = ctx;
+    this.logger = logger;
+    this.loadAppender = loadAppender;
+    this.appendPluginRecord = void 0;
+    this.loading = void 0;
+    this.active = /* @__PURE__ */ new Map();
+    this.warned = false;
+  }
+  warn(error) {
+    if (this.warned) return;
+    this.warned = true;
+    this.logger?.warn?.(`[llm-doubao-work] CLI \u6D3B\u52A8\u65F6\u95F4\u7EBF\u6682\u4E0D\u53EF\u7528\uFF08\u4E0D\u5F71\u54CD\u6A21\u578B\u56DE\u590D\uFF09\uFF1A${String(error?.message || error)}`);
+  }
+  async ready() {
+    if (typeof this.appendPluginRecord === "function") return true;
+    if (!this.loading) this.loading = Promise.resolve().then(() => this.loadAppender()).then((fn) => {
+      if (typeof fn !== "function") throw new Error("DSH \u4F1A\u8BDD\u5B58\u50A8\u672A\u516C\u5F00 appendPluginRecord");
+      this.appendPluginRecord = fn;
+      return fn;
+    }).catch((error) => {
+      this.warn(error);
+      return void 0;
+    });
+    return Boolean(await this.loading);
+  }
+  liveSession(sessionId) {
+    try {
+      const sessions = this.ctx?.get?.("sessions") ?? this.ctx?.sessions;
+      return sessions?.get?.(sessionId);
+    } catch {
+      return void 0;
+    }
+  }
+  append(session, payload) {
+    try {
+      return this.appendPluginRecord(session, CLI_TRACE_RECORD, payload);
+    } catch (error) {
+      this.warn(error);
+      return void 0;
+    }
+  }
+  /**
+   * Open a card for a main CLI turn. All failures are observational only and
+   * return a no-op handle so they can never fail the model response.
+   */
+  async begin(sessionId, { model } = {}) {
+    try {
+      if (!sessionId) return NOOP_HANDLE;
+      if (!await this.ready()) return NOOP_HANDLE;
+      const session = this.liveSession(sessionId);
+      if (!session) return NOOP_HANDLE;
+      const traceId = randomUUID12();
+      const at = Date.now();
+      const modelName2 = redactTraceText(model || "", 90);
+      const payload = {
+        version: CLI_TRACE_VERSION,
+        traceId,
+        phase: "begin",
+        at,
+        ...modelName2 ? { model: modelName2 } : {}
+      };
+      const seq = this.append(session, payload);
+      if (typeof seq !== "number") return NOOP_HANDLE;
+      const key = String(sessionId);
+      const active2 = { traceId, session, key, startedAt: at, finished: false, state: foldCliTrace(void 0, payload, { seq, time: at }) };
+      this.active.set(key, active2);
+      return {
+        update: (event) => this.onActivity(event),
+        finish: async (details = {}) => this.finish(active2, details)
+      };
+    } catch (error) {
+      this.warn(error);
+      return NOOP_HANDLE;
+    }
+  }
+  /** Called synchronously from AcpManager's per-tool observer. */
+  onActivity(event) {
+    try {
+      if (!event || event.origin === "bridge") return false;
+      const active2 = this.active.get(String(event.sessionKey ?? ""));
+      if (!active2 || active2.finished) return false;
+      const tool = traceToolUpdate(event.update);
+      if (!tool) return false;
+      const at = Date.now();
+      const payload = { version: CLI_TRACE_VERSION, traceId: active2.traceId, phase: "tool", at, tool };
+      const next = foldCliTrace(active2.state, payload, { seq: active2.state?.seq, time: at });
+      if (next === active2.state) return false;
+      const seq = this.append(active2.session, payload);
+      if (typeof seq !== "number") return false;
+      active2.state = next;
+      return true;
+    } catch (error) {
+      this.warn(error);
+      return false;
+    }
+  }
+  finish(active2, details = {}) {
+    try {
+      if (!active2 || active2.finished) return false;
+      active2.finished = true;
+      if (this.active.get(active2.key) === active2) this.active.delete(active2.key);
+      const at = Date.now();
+      const status = ["failed", "cancelled"].includes(details.status) ? details.status : "completed";
+      const payload = {
+        version: CLI_TRACE_VERSION,
+        traceId: active2.traceId,
+        phase: "finish",
+        at,
+        status,
+        durationMs: Math.max(0, at - active2.startedAt)
+      };
+      const seq = this.append(active2.session, payload);
+      if (typeof seq === "number") {
+        active2.state = foldCliTrace(active2.state, payload, { seq, time: at });
+        return true;
+      }
+      return false;
+    } catch (error) {
+      this.warn(error);
+      return false;
+    }
+  }
+  dispose() {
+    for (const active2 of this.active.values()) active2.finished = true;
+    this.active.clear();
+  }
+};
+
+// src/conversion.js
+import { randomUUID as randomUUID13 } from "node:crypto";
 function blocksOf2(content) {
   if (Array.isArray(content)) return content;
   if (typeof content === "string") return [{ type: "text", text: content }];
@@ -6768,22 +7063,22 @@ async function convertMessages(messages, { attachments, signal } = {}) {
     const role = String(message.role || "user");
     const blocks = blocksOf2(message.content);
     if (role === "assistant") {
-      const text = blocks.filter((b) => b?.type === "text").map((b) => String(b.text ?? "")).join("");
+      const text2 = blocks.filter((b) => b?.type === "text").map((b) => String(b.text ?? "")).join("");
       const toolCalls = blocks.filter((b) => b?.type === "tool-call").map((b) => ({
-        id: String(b.id || `call_${randomUUID12().slice(0, 12)}`),
+        id: String(b.id || `call_${randomUUID13().slice(0, 12)}`),
         type: "function",
         function: { name: String(b.name || ""), arguments: typeof b.arguments === "string" ? b.arguments : JSON.stringify(b.arguments ?? {}) }
       }));
       out.push({
         role: "assistant",
-        content: text,
+        content: text2,
         ...toolCalls.length ? { tool_calls: toolCalls } : {}
       });
       continue;
     }
     if (role === "system" || role === "developer") {
-      const text = blocks.filter((b) => b?.type === "text").map((b) => String(b.text ?? "")).join("").trim();
-      if (text) out.push({ role: "system", content: text });
+      const text2 = blocks.filter((b) => b?.type === "text").map((b) => String(b.text ?? "")).join("").trim();
+      if (text2) out.push({ role: "system", content: text2 });
       continue;
     }
     const parts = [];
@@ -6965,7 +7260,7 @@ async function* openAiEventsToChunks(events2, { provider, model } = {}) {
           if (!block) {
             block = {
               index: nextIndex++,
-              id: String(call.id || `call_${randomUUID12().slice(0, 12)}`),
+              id: String(call.id || `call_${randomUUID13().slice(0, 12)}`),
               name: String(call.function?.name || ""),
               arguments: ""
             };
@@ -7029,6 +7324,154 @@ async function* openAiEventsToChunks(events2, { provider, model } = {}) {
   }
 }
 
+// src/image-embed.mjs
+var LABELS = ["Image", "image", "\u56FE\u7247", "\u56FE\u50CF"];
+var MARKERS = LABELS.map((label) => `[${label}](`);
+var MAX_MARKER = Math.max(...MARKERS.map((marker) => marker.length));
+var MAX_URL = 4096;
+var IMAGE_PATH = /\.(?:png|jpe?g|gif|webp|avif|bmp)(?:$|~)/i;
+function isEmbeddableImageUrl(raw) {
+  if (typeof raw !== "string" || raw.length > MAX_URL || /[\s<>"']/.test(raw)) return false;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+    if (url.username || url.password) return false;
+    return IMAGE_PATH.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+function createImageLinkEmbedder() {
+  let pending = "";
+  let emittedTail = "";
+  const longestMarkerPrefix = (text2) => {
+    let keep = 0;
+    for (let n = Math.min(text2.length, MAX_MARKER - 1); n > 0; n -= 1) {
+      const suffix = text2.slice(-n);
+      if (MARKERS.some((marker) => marker.startsWith(suffix))) {
+        keep = n;
+        break;
+      }
+    }
+    return keep;
+  };
+  const emit = (out, text2) => {
+    if (!text2) return out;
+    emittedTail = text2.slice(-2);
+    return out + text2;
+  };
+  const push = (chunk2, final = false) => {
+    pending += chunk2;
+    let out = "";
+    for (; ; ) {
+      let at = -1;
+      let marker = "";
+      for (const candidate of MARKERS) {
+        const index = pending.indexOf(candidate);
+        if (index >= 0 && (at < 0 || index < at)) {
+          at = index;
+          marker = candidate;
+        }
+      }
+      if (at < 0) {
+        if (final) {
+          out = emit(out, pending);
+          pending = "";
+        } else {
+          const keep = longestMarkerPrefix(pending);
+          out = emit(out, pending.slice(0, pending.length - keep));
+          pending = pending.slice(pending.length - keep);
+        }
+        return out;
+      }
+      out = emit(out, pending.slice(0, at));
+      pending = pending.slice(at);
+      const before = out.length > 0 ? out.at(-1) : emittedTail.at(-1);
+      if (before === "!" || before === "\\") {
+        out = emit(out, marker);
+        pending = pending.slice(marker.length);
+        continue;
+      }
+      const urlStart = marker.length;
+      let end = urlStart;
+      let stop = false;
+      while (end < pending.length) {
+        const ch = pending[end];
+        if (ch === ")") break;
+        if (ch === "\n" || ch === "\r" || /\s/.test(ch) || end - urlStart > MAX_URL) {
+          stop = true;
+          break;
+        }
+        end += 1;
+      }
+      if (stop) {
+        out = emit(out, marker);
+        pending = pending.slice(marker.length);
+        continue;
+      }
+      if (end >= pending.length) {
+        if (final) {
+          out = emit(out, pending);
+          pending = "";
+        }
+        return out;
+      }
+      const url = pending.slice(urlStart, end);
+      if (!isEmbeddableImageUrl(url)) {
+        out = emit(out, marker);
+        pending = pending.slice(marker.length);
+        continue;
+      }
+      out = emit(out, `!${pending.slice(0, end + 1)}`);
+      pending = pending.slice(end + 1);
+    }
+  };
+  return {
+    push,
+    flush: () => push("", true)
+  };
+}
+function rewriteChoice(choice, embedder) {
+  const field = choice && Object.hasOwn(choice, "delta") ? "delta" : "message";
+  const source = choice?.[field];
+  const finish = Boolean(choice?.finish_reason);
+  if (typeof source?.content === "string") {
+    let content = embedder.push(source.content);
+    if (finish) content += embedder.flush();
+    if (content === source.content) return [choice, false];
+    return [{ ...choice, [field]: { ...source, content } }, true];
+  }
+  if (finish) {
+    const tail = embedder.flush();
+    if (tail) return [{ ...choice, [field]: { ...source ?? {}, content: tail } }, true];
+  }
+  return [choice, false];
+}
+async function* normalizeCliImageEvents(events2) {
+  const embedder = createImageLinkEmbedder();
+  let sawFinish = false;
+  for await (const payload of events2) {
+    if (!payload || !Array.isArray(payload.choices)) {
+      yield payload;
+      continue;
+    }
+    let changed = false;
+    const choices = payload.choices.map((choice) => {
+      if (choice?.finish_reason) sawFinish = true;
+      const [next, dirty] = rewriteChoice(choice, embedder);
+      if (dirty) changed = true;
+      return next;
+    });
+    yield changed ? { ...payload, choices } : payload;
+  }
+  if (!sawFinish) {
+    const tail = embedder.flush();
+    if (tail) {
+      yield { id: "chatcmpl-acp-image-embed", object: "chat.completion.chunk", choices: [{ index: 0, delta: { content: tail }, finish_reason: null }] };
+    }
+  }
+}
+
 // src/adapter.js
 var ROUTE = "doubao-work";
 var DISPLAY_NAME = "\u8C46\u5305\u5DE5\u4F5C";
@@ -7061,12 +7504,12 @@ function nativeCliPrompt(options) {
       throw Object.assign(new Error("\u672C\u673A CLI \u6A21\u578B\u53EA\u652F\u6301\u6587\u672C\u8F93\u5165\uFF1B\u9700\u8981\u56FE\u7247\u8F93\u5165\u8BF7\u9009\u62E9\u7F51\u9875\u6A21\u578B\u3002"), { code: "UNSUPPORTED_CONTENT" });
     }
     if (message?.role === "user") {
-      const text = textOf(message.content);
-      if (text.trim()) parts.push(text);
+      const text2 = textOf(message.content);
+      if (text2.trim()) parts.push(text2);
     } else if (message?.role === "assistant") {
-      const text = textOf(message.content);
-      if (text.trim()) parts.push(`[\u4E4B\u524D\u7684\u52A9\u624B\u56DE\u590D]
-${text}`);
+      const text2 = textOf(message.content);
+      if (text2.trim()) parts.push(`[\u4E4B\u524D\u7684\u52A9\u624B\u56DE\u590D]
+${text2}`);
     }
   }
   if (!parts.length) parts.push(lastUserTextFromMessages(messages));
@@ -7077,8 +7520,8 @@ function nativeCliSystem(options) {
   if (typeof options.system === "string" && options.system.trim()) parts.push(options.system.trim());
   for (const message of options.messages ?? []) {
     if (message?.role !== "system" && message?.role !== "developer") continue;
-    const text = textOf(message.content).trim();
-    if (text) parts.push(text);
+    const text2 = textOf(message.content).trim();
+    if (text2) parts.push(text2);
   }
   return [...new Set(parts)].join("\n\n");
 }
@@ -7168,7 +7611,7 @@ function retryAfterOf(response) {
   if (Number.isFinite(date) && date > Date.now()) return date - Date.now();
   return void 0;
 }
-function createDoubaoAdapterClass({ LlmAdapter: LlmAdapter2, LlmError: LlmError2, chat: chat2, manager, getAttachments, resolveWorkDir, activity, policyFor }) {
+function createDoubaoAdapterClass({ LlmAdapter: LlmAdapter2, LlmError: LlmError2, chat: chat2, manager, getAttachments, resolveWorkDir, activity, policyFor, getTrace }) {
   if (typeof LlmAdapter2 !== "function") throw new Error("createDoubaoAdapterClass requires LlmAdapter");
   if (typeof LlmError2 !== "function") throw new Error("createDoubaoAdapterClass requires LlmError");
   if (typeof chat2 !== "function") throw new Error("createDoubaoAdapterClass requires chat()");
@@ -7202,6 +7645,8 @@ function createDoubaoAdapterClass({ LlmAdapter: LlmAdapter2, LlmError: LlmError2
     }
     async *stream(options) {
       let failure;
+      let traceHandle = null;
+      let traceStatus = "completed";
       const start = Date.now();
       const mark = (label) => activity?.record("stream", label, options.sessionId, `${options.model} \xB7 ${Date.now() - start} ms`);
       let usageAccount;
@@ -7237,20 +7682,28 @@ function createDoubaoAdapterClass({ LlmAdapter: LlmAdapter2, LlmError: LlmError2
           const budget = options.maxTokens ?? model.maxTokens;
           const hint = Number.isSafeInteger(budget) && budget > 0 ? `\u672C\u8F6E\u8F93\u51FA\u9884\u7B97\u4E3A ${budget} tokens\uFF0C\u8BF7\u5728\u9884\u7B97\u5185\u5B8C\u6574\u56DE\u590D\u3002
 ` : "";
-          const text2 = hint + prompt;
+          const text3 = hint + prompt;
           usageAccount = manager.acp.cli?.identity || "cli";
           mark("\u542F\u52A8 CLI \u8BF7\u6C42");
+          if ((options.purpose ?? "chat") === "chat") {
+            try {
+              traceHandle = await getTrace?.(options.sessionId, { model: model.name || model.id }) ?? null;
+            } catch {
+              traceHandle = null;
+            }
+          }
           response = await manager.acp.chat({
             model: options.model,
             rawModelId: model.acpModelId,
             effort: options.reasoningEffort ?? model.defaultEffort,
-            prompt: text2,
+            prompt: text3,
             tools: options.tools ?? [],
             system: nativeCliSystem(options),
             purpose: options.purpose,
             cwd,
             sessionKey: String(options.sessionId),
-            signal: options.signal
+            signal: options.signal,
+            onTraceActivity: traceHandle?.update
           });
         } else {
           usageAccount = `web:${manager.account?.uid}`;
@@ -7298,13 +7751,14 @@ function createDoubaoAdapterClass({ LlmAdapter: LlmAdapter2, LlmError: LlmError2
           const events3 = (async function* () {
             yield* synthetic;
           })();
-          for await (const chunk2 of openAiEventsToChunks(events3, { provider: options.provider, model: options.model })) {
+          const normalized2 = model.transport === "acp" ? normalizeCliImageEvents(events3) : events3;
+          for await (const chunk2 of openAiEventsToChunks(normalized2, { provider: options.provider, model: options.model })) {
             yield chunk2;
           }
           return;
         }
         const stream = parseSseEvents(response.body, options.signal);
-        let first = true, text = true, estimated = true;
+        let first = true, text2 = true, estimated = true;
         const events2 = (async function* () {
           for await (const event of stream) {
             if (event.usage?.estimated === false) estimated = false;
@@ -7315,16 +7769,18 @@ function createDoubaoAdapterClass({ LlmAdapter: LlmAdapter2, LlmError: LlmError2
             yield event;
           }
         })();
-        for await (const chunk2 of openAiEventsToChunks(events2, { provider: options.provider, model: options.model })) {
+        const normalized = model.transport === "acp" ? normalizeCliImageEvents(events2) : events2;
+        for await (const chunk2 of openAiEventsToChunks(normalized, { provider: options.provider, model: options.model })) {
           if (chunk2.type === "usage") activity?.count(usageAccount, model.id, chunk2.usage, estimated);
-          if (text && chunk2.type === "text-delta") {
+          if (text2 && chunk2.type === "text-delta") {
             mark("\u8F93\u51FA\u9996\u6BB5\u6B63\u6587");
-            text = false;
+            text2 = false;
           }
           if (chunk2.type === "finish") mark(`\u7ED3\u675F \xB7 ${chunk2.reason.kind}`);
           yield chunk2;
         }
       } catch (error) {
+        traceStatus = options.signal?.aborted ? "cancelled" : "failed";
         mark(options.signal?.aborted ? "\u5DF2\u505C\u6B62" : "\u8BF7\u6C42\u5931\u8D25");
         if (options.signal?.aborted) {
           failure = { code: "ABORTED", message: "\u5DF2\u53D6\u6D88\u8BF7\u6C42\u3002" };
@@ -7334,6 +7790,14 @@ function createDoubaoAdapterClass({ LlmAdapter: LlmAdapter2, LlmError: LlmError2
         const mapped = mapErrorToFailure(error, LlmError2);
         const llmError = error instanceof LlmError2 ? error : new LlmError2(mapped.message, mapped.code, mapped.status ? { status: mapped.status } : void 0);
         yield { type: "finish", reason: { kind: "error", failure: llmError.failure } };
+      } finally {
+        if (traceHandle) {
+          const status = options.signal?.aborted ? "cancelled" : traceStatus;
+          try {
+            await traceHandle.finish({ status });
+          } catch {
+          }
+        }
       }
     }
   };
@@ -7611,6 +8075,7 @@ function apply(ctx) {
     }
   };
   const activity = new Activity();
+  const trace = new CliTrace({ ctx, logger });
   const bridge = new ToolBridge({ ctx, logger });
   ctx.on("system-prompt/assemble", (assembly, context, next) => bridge.onAssemble(assembly, context, next));
   const cli = new DoubaoCli({ onAuthChanged: () => {
@@ -7659,6 +8124,7 @@ function apply(ctx) {
     }
     cli.dispose();
     activity.reset();
+    trace.dispose();
     manager.dispose();
     void bridge.stop();
   }, `${ROUTE}: account manager`);
@@ -7683,7 +8149,8 @@ function apply(ctx) {
     activity,
     policyFor: (id, cwd) => sessionPolicy(ctx, id, cwd),
     getAttachments: () => ctx.get("attachments"),
-    resolveWorkDir
+    resolveWorkDir,
+    getTrace: (sessionId, meta) => trace.begin(sessionId, meta)
   });
   const adapter = new Adapter();
   const registration = ctx.llm.registerAdapter([ROUTE], adapter);

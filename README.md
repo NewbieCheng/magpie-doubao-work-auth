@@ -16,9 +16,9 @@
 
 </div>
 
-> **DeepSeek Harness 插件 · v0.7.0**　[安装包与发布说明](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases/tag/dsh-v0.7.0) · [使用指南](dsh/README.md)
+> **DeepSeek Harness 插件 · v0.8.0**　[安装包与发布说明](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases/tag/dsh-v0.8.0) · [使用指南](dsh/README.md)
 >
-> **新版**：混合兼容模式默认放行 CLI 原生只读搜索/读取，避免在真实工具已经执行后反复误中止；需要审批的原生写/执行请求仍拒绝，DSH 工具/团队/子代理继续经反向 MCP 桥交由 DSH 审批执行。可在设置「工具」切换严格模式。
+> **新版**：主对话新增只读的「豆包 CLI 内部活动」时间线，实时显示 CLI 上报的原生工具标题、状态、脱敏输入摘要和耗时；生成图片链接直接内联并由 DSH 原生预览。默认混合兼容仍放行 CLI 只读搜索并拒绝需审批原生请求；时间线不是 DSH 工具卡或审批。
 >
 > 本分支保留上游 `next`（0.6.0-rc.1），并在 `dsh/` 提供豆包工作插件。新版优先接入官方 CLI，支持扫码登录、模型与推理档位选择、网页多账号切换、订阅额度和本地用量统计。DSH 工具经可控 ACP 会话、系统提示覆盖和反向 MCP 桥执行；CLI 原生只读搜索可在本地执行，尚非纯模型 API 或无副作用保证。
 >

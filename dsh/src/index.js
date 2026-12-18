@@ -12,6 +12,7 @@ import { AccountManager } from './accounts.js'
 import { AcpManager } from './acp.js'
 import { DoubaoCli } from './cli.js'
 import { Activity, sessionPolicy } from './activity.js'
+import { CliTrace } from './cli-trace.js'
 import { ToolBridge } from './tool-bridge.mjs'
 import { createDoubaoAdapterClass, ROUTE } from './adapter.js'
 import { registerRoutes } from './server.js'
@@ -54,6 +55,7 @@ export function apply(ctx) {
   }
 
   const activity = new Activity()
+  const trace = new CliTrace({ ctx, logger })
   const bridge = new ToolBridge({ ctx, logger })
   ctx.on('system-prompt/assemble', (assembly, context, next) => bridge.onAssemble(assembly, context, next))
   const cli = new DoubaoCli({ onAuthChanged: () => {
@@ -103,6 +105,7 @@ export function apply(ctx) {
     }
     cli.dispose()
     activity.reset()
+    trace.dispose()
     manager.dispose()
     void bridge.stop()
   }, `${ROUTE}: account manager`)
@@ -131,6 +134,7 @@ export function apply(ctx) {
     policyFor: (id, cwd) => sessionPolicy(ctx, id, cwd),
     getAttachments: () => ctx.get('attachments'),
     resolveWorkDir,
+    getTrace: (sessionId, meta) => trace.begin(sessionId, meta),
   })
   const adapter = new Adapter()
   const registration = ctx.llm.registerAdapter([ROUTE], adapter)

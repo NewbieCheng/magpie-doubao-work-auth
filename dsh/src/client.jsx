@@ -1,5 +1,6 @@
 import React, { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import cssText from './client.css'
+import { CLI_TRACE_NODE_KIND, CLI_TRACE_RECORD, foldCliTrace } from './cli-trace-state.mjs'
 
 const NS = 'dsh-doubao-work'
 const API = '/api/dsh-doubao-work'
@@ -960,7 +961,7 @@ function ToolsTab({ cli, events, run, busy }) {
     <section className="dbw-card">
       <h3>原生工具兼容</h3>
       {[
-        ['allow', '允许原生只读搜索（默认 · 推荐）', 'CLI 自带的只读搜索/文件读取可以直接执行，不因工具标题不同而中止。需要 CLI 审批的原生写/执行请求仍被拒绝；DSH 工具、团队与子代理继续通过反向 MCP 工具桥，由 DSH 执行器处理审批、结果和取消。'],
+        ['allow', '允许原生只读搜索（默认 · 推荐）', 'CLI 自带的只读搜索/文件读取可以直接执行；工具标题、状态与脱敏输入摘要会显示在主对话的「豆包 CLI 内部活动」卡片中。需要 CLI 审批的原生写/执行请求仍被拒绝；DSH 团队与子代理工具继续通过反向 MCP 工具桥由 DSH 审批执行。'],
         ['block', '仅 DSH 工具桥（严格）', '任何不属于 dsh_tools 的 CLI 原生工具活动一旦上报，就立即中止本轮并报 cli_native_tool_blocked。严格模式可避免任务继续，但 CLI 可能在通知到达前已做内部读取。'],
       ].map(([value, label, hint]) => <label key={value} className="dbw-mode">
         <input type="radio" checked={policy === value} disabled={!cli || !!busy} onChange={() => run('native-tools', { policy: value })} />
@@ -972,6 +973,11 @@ function ToolsTab({ cli, events, run, busy }) {
       <p className="dbw-card-sub">DSH 系统提示通过 ACP <code>systemPrompt: override</code> 传给 CLI。每一步只向当前 DSH 代理开放它已获准的工具，由 DSH 执行器处理审批、结果和取消；模型切换、档位或系统提示变化时会重连并用 <code>session/load</code> 保留原生上下文。</p>
       <p className="dbw-card-sub">这是基于官方 CLI 可控接口的混合兼容方案，不是纯模型补全 API 或内核级沙箱。原生写入、删除和终端执行若请求审批会被拒绝；官方明确免审批的只读搜索/读取仍由 CLI 自己执行，不会出现在 DSH 工具调用卡中，但会记录在下方活动列表。</p>
       <p className="dbw-card-sub">未绑定当前步骤、步骤已取消或工具不在工具集中的请求会被拒绝。自定义模型请在「模型」中配置。</p>
+    </section>
+    <section className="dbw-card">
+      <h3>图片与主对话时间线</h3>
+      <p className="dbw-card-sub">CLI 回答中独立成段的 <code>[Image](https://…图片地址)</code> 会规范为 Markdown 内联图片，直接显示在回答中并可点开 DSH 原生图片预览；普通链接、已有图片和思考内容不改写。图片仍由远程签名地址加载，地址过期或网络不可达时会显示加载失败。</p>
+      <p className="dbw-card-sub">主对话的「豆包 CLI 内部活动」卡片是只读旁路观察：显示 CLI 通过 ACP 上报的原生工具标题、类别、状态、脱敏命令/路径摘要和耗时，不产生 DSH <code>tool/call</code>，没有审批按钮，也不冒充 DSH 工具卡。模型/CLI 未下发的隐藏思考不会伪造；真实推理仍由 DSH 推理区显示。</p>
     </section>
     <EventList events={events} />
   </>
@@ -1563,7 +1569,7 @@ export function DoubaoWorkSection(props = {}) {
       <div role="tabpanel" id={`${id}-diagnostics`} aria-labelledby={`${id}-diagnostics-tab`} hidden={tab !== 'diagnostics'}>
         {tab === 'diagnostics' ? <>
           <section className="dbw-card">
-            <div className="dbw-card-head"><h3>豆包工作 v0.7.0</h3>
+            <div className="dbw-card-head"><h3>豆包工作 v0.8.0</h3>
               <button type="button" className="dbw-btn dbw-btn--small" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>GitHub <ExternalIcon size={13} /></button>
             </div>
             <p>官方 CLI：{cli?.version || (cli?.installed ? '已安装' : '未检测到')} · {cli?.loggedIn ? '已登录' : '未确认登录'}</p>
@@ -1588,6 +1594,113 @@ function SettingsNavIcon({ size = 16 }) {
       <path d="M9.3 14.3c1 1 3.3 1 4.3 0" strokeWidth="1.5" />
     </svg>
   )
+}
+
+const CLI_TOOL_KIND_LABELS = {
+  read: '读取', search: '搜索', execute: '执行', edit: '编辑', delete: '删除', move: '移动', fetch: '网络', other: '工具',
+}
+const CLI_TOOL_STATUS_LABELS = { pending: '等待中', in_progress: '进行中', completed: '已完成', failed: '失败' }
+const CLI_TRACE_STATUS_LABELS = { running: '进行中', completed: '已完成', failed: '失败', cancelled: '已取消' }
+
+function formatTraceDuration(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return ''
+  if (ms < 1000) return `${Math.round(ms)} 毫秒`
+  if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} 秒`
+  const minutes = Math.floor(ms / 60_000)
+  const seconds = Math.floor((ms % 60_000) / 1000)
+  return `${minutes} 分 ${seconds} 秒`
+}
+
+/** Plugin-owned chat node: observation only, never an executable DSH tool card. */
+function DoubaoCliActivityNode({ node }) {
+  const data = node?.data ?? {}
+  const tools = Array.isArray(data.tools) ? data.tools : []
+  const [open, setOpen] = useState(true)
+  const running = data.status === 'running'
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    setNow(Date.now())
+    if (!running) return undefined
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [running])
+  const started = Number.isFinite(data.startedAt) ? data.startedAt : 0
+  const elapsed = running
+    ? Math.max(0, now - started)
+    : (Number.isFinite(data.durationMs) ? data.durationMs : Math.max(0, (Number(data.endedAt) || started) - started))
+  const status = ['running', 'completed', 'failed', 'cancelled'].includes(data.status) ? data.status : 'completed'
+  const duration = formatTraceDuration(elapsed)
+  return (
+    <div className="dbw-cli-trace" data-status={status}>
+      <button type="button" className="dbw-cli-trace-head" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+        <span className="dbw-cli-trace-dot" aria-hidden="true" />
+        <strong className="dbw-cli-trace-title">豆包 CLI 内部活动</strong>
+        <span className="dbw-cli-trace-chip">仅观察 · 不经 DSH 审批</span>
+        {data.model ? <span className="dbw-cli-trace-model">{data.model}</span> : null}
+        <span className="dbw-cli-trace-meta">
+          {CLI_TRACE_STATUS_LABELS[status] || '已完成'}{duration ? ` · ${duration}` : ''}
+        </span>
+        <span className="dbw-cli-trace-chevron" aria-hidden="true">{open ? '收起' : '展开'}</span>
+      </button>
+      {open ? <div className="dbw-cli-trace-body">
+        {tools.length > 0 ? <ol className="dbw-cli-trace-list">
+          {tools.map(tool => {
+            const state = tool.status === 'completed' ? 'completed'
+              : tool.status === 'failed' ? 'failed'
+                : tool.status === 'pending' ? 'pending' : 'in_progress'
+            return <li key={tool.id} className="dbw-cli-trace-tool" data-status={state}>
+              <span className="dbw-cli-trace-tool-mark" aria-hidden="true">{state === 'completed' ? '✓' : state === 'failed' ? '!' : state === 'pending' ? '·' : <span className="dbw-cli-trace-spinner" />}</span>
+              <div className="dbw-cli-trace-tool-main">
+                <div className="dbw-cli-trace-tool-line">
+                  <span className="dbw-cli-trace-tool-name">{tool.title || 'CLI 工具活动'}</span>
+                  <span className="dbw-cli-trace-tool-state">{CLI_TOOL_STATUS_LABELS[tool.status] || '进行中'} · {CLI_TOOL_KIND_LABELS[tool.kind] || '工具'}</span>
+                </div>
+                {tool.summary ? <code className="dbw-cli-trace-summary">{tool.summary}</code> : null}
+              </div>
+            </li>
+          })}
+        </ol> : <div className="dbw-cli-trace-waiting">
+          {running ? <span className="dbw-cli-trace-spinner" aria-hidden="true" /> : null}
+          <span>{running ? 'CLI 正在分析或准备下一步，尚未上报具体工具…' : '本轮 CLI 没有上报具体工具活动。'}</span>
+        </div>}
+        <p className="dbw-cli-trace-foot">这里显示 CLI 通过 ACP 上报的原生工具标题、状态与脱敏输入摘要，不是 DSH 工具调用或审批结果。未被模型/CLI 暴露的隐藏思考不会伪造；真实返回的思考仍显示在 DSH 推理区。</p>
+      </div> : null}
+    </div>
+  )
+}
+
+function cliActivityDefinition() {
+  return {
+    kind: CLI_TRACE_NODE_KIND,
+    target: 'chat',
+    match: event => {
+      if (event?.type !== CLI_TRACE_RECORD || !event.data?.traceId) return null
+      return { id: String(event.data.traceId), role: event.data.phase === 'begin' ? 'start' : 'update' }
+    },
+    start: (_context, match) => {
+      const event = match?.event ?? {}
+      return foldCliTrace(undefined, event.data, { seq: Number(event.seq) || 0, time: Number(event.time) || 0 })
+    },
+    update: (context, match) => {
+      const event = match?.event ?? {}
+      const next = foldCliTrace(context.state, event.data, { seq: Number(event.seq) || 0, time: Number(event.time) || 0 })
+      return next === context.state ? context.state : next
+    },
+    buildViewNode: context => {
+      const state = context.state
+      if (!state || !state.traceId) return null
+      return {
+        key: context.key,
+        kind: CLI_TRACE_NODE_KIND,
+        id: context.id,
+        target: 'chat',
+        anchorSeq: state.seq,
+        location: context.start?.location ?? { kind: 'unresolved' },
+        visibility: 'visible',
+        data: state,
+      }
+    },
+  }
 }
 
 export const inject = ['slots']
@@ -1623,4 +1736,36 @@ export function apply(ctx) {
     key: 'dsh-doubao-work',
     inject: () => ({ embedded: true }),
   }, DoubaoWorkSection))
+
+  // Public conversation extension points (same mechanism as dsh-agy-link):
+  // a plugin record projects to our own non-executable, read-only timeline card.
+  const uiConversationOf = scope => {
+    try { return scope?.uiConversation ?? scope?.get?.('uiConversation') ?? undefined } catch { return undefined }
+  }
+  ctx.inject(['uiConversation'], (scope) => {
+    try {
+      scope.effect(() => {
+        const uiConversation = uiConversationOf(scope)
+        if (typeof uiConversation?.events?.register !== 'function') return undefined
+        let dispose
+        try { dispose = uiConversation.events.register(cliActivityDefinition()) } catch (error) {
+          console.warn('[dsh-doubao-work] CLI activity definition unavailable:', error)
+          return undefined
+        }
+        return () => { try { dispose?.() } catch { /* teardown */ } }
+      }, `${NS}: CLI activity definition`)
+    } catch (error) {
+      console.warn('[dsh-doubao-work] CLI activity definition registration failed:', error)
+    }
+  })
+  try {
+    const registerNode = () => ctx.slots.register({
+      name: 'conversation.chat.node',
+      key: CLI_TRACE_NODE_KIND,
+    }, DoubaoCliActivityNode)
+    const injected = ctx.slots.inject('conversation.chat.node', registerNode)
+    if (typeof injected === 'function') ctx.effect(() => injected, `${NS}: CLI activity chat node`)
+  } catch (error) {
+    console.warn('[dsh-doubao-work] conversation chat slot unavailable:', error)
+  }
 }

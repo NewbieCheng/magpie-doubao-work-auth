@@ -6,6 +6,7 @@
  */
 import { BASE } from './magpie/session.mjs'
 import { buildUpstreamBody, parseSseEvents, openAiEventsToChunks, lastUserTextFromMessages } from './conversion.js'
+import { normalizeCliImageEvents } from './image-embed.mjs'
 
 export const ROUTE = 'doubao-work'
 export const DISPLAY_NAME = '豆包工作'
@@ -169,7 +170,7 @@ function retryAfterOf(response) {
   return undefined
 }
 
-export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, getAttachments, resolveWorkDir, activity, policyFor }) {
+export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, getAttachments, resolveWorkDir, activity, policyFor, getTrace }) {
   if (typeof LlmAdapter !== 'function') throw new Error('createDoubaoAdapterClass requires LlmAdapter')
   if (typeof LlmError !== 'function') throw new Error('createDoubaoAdapterClass requires LlmError')
   if (typeof chat !== 'function') throw new Error('createDoubaoAdapterClass requires chat()')
@@ -209,6 +210,8 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
 
     async *stream(options) {
       let failure
+      let traceHandle = null
+      let traceStatus = 'completed'
       const start = Date.now()
       const mark = label => activity?.record('stream', label, options.sessionId, `${options.model} · ${Date.now() - start} ms`)
       let usageAccount
@@ -244,6 +247,9 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
           const text = hint + prompt
           usageAccount = manager.acp.cli?.identity || 'cli'
           mark('启动 CLI 请求')
+          if ((options.purpose ?? 'chat') === 'chat') {
+            try { traceHandle = await getTrace?.(options.sessionId, { model: model.name || model.id }) ?? null } catch { traceHandle = null }
+          }
           response = await manager.acp.chat({
             model: options.model,
             rawModelId: model.acpModelId,
@@ -255,6 +261,7 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
             cwd,
             sessionKey: String(options.sessionId),
             signal: options.signal,
+            onTraceActivity: traceHandle?.update,
           })
         } else {
           usageAccount = `web:${manager.account?.uid}`
@@ -300,7 +307,8 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
             ...(payload?.usage ? { usage: payload.usage } : {}),
           }]
           const events = (async function* () { yield* synthetic })()
-          for await (const chunk of openAiEventsToChunks(events, { provider: options.provider, model: options.model })) {
+          const normalized = model.transport === 'acp' ? normalizeCliImageEvents(events) : events
+          for await (const chunk of openAiEventsToChunks(normalized, { provider: options.provider, model: options.model })) {
             yield chunk
           }
           return
@@ -315,13 +323,15 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
             yield event
           }
         })()
-        for await (const chunk of openAiEventsToChunks(events, { provider: options.provider, model: options.model })) {
+        const normalized = model.transport === 'acp' ? normalizeCliImageEvents(events) : events
+        for await (const chunk of openAiEventsToChunks(normalized, { provider: options.provider, model: options.model })) {
           if (chunk.type === 'usage') activity?.count(usageAccount, model.id, chunk.usage, estimated)
           if (text && chunk.type === 'text-delta') { mark('输出首段正文'); text = false }
           if (chunk.type === 'finish') mark(`结束 · ${chunk.reason.kind}`)
           yield chunk
         }
       } catch (error) {
+        traceStatus = options.signal?.aborted ? 'cancelled' : 'failed'
         mark(options.signal?.aborted ? '已停止' : '请求失败')
         if (options.signal?.aborted) {
           failure = { code: 'ABORTED', message: '已取消请求。' }
@@ -331,6 +341,11 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
         const mapped = mapErrorToFailure(error, LlmError)
         const llmError = error instanceof LlmError ? error : new LlmError(mapped.message, mapped.code, mapped.status ? { status: mapped.status } : undefined)
         yield { type: 'finish', reason: { kind: 'error', failure: llmError.failure } }
+      } finally {
+        if (traceHandle) {
+          const status = options.signal?.aborted ? 'cancelled' : traceStatus
+          try { await traceHandle.finish({ status }) } catch { /* observation must never affect the model stream */ }
+        }
       }
     }
   }

@@ -137,7 +137,7 @@ export class AcpManager {
     return denyPermission()
   }
 
-  async chat({ model, rawModelId, effort, prompt, cwd, sessionKey, signal, tools = [], system, purpose, onToolActivity }) {
+  async chat({ model, rawModelId, effort, prompt, cwd, sessionKey, signal, tools = [], system, purpose, onToolActivity, onTraceActivity }) {
     signal?.throwIfAborted()
     if (this.disposed || !this.installed()) throw new ProviderError('找不到可用的豆包 CLI。', 503, 'acp_cli_missing')
     if (this.cli && !this.cli.status().loggedIn) throw new ProviderError('请先登录豆包 CLI。', 401, 'login_required')
@@ -265,15 +265,21 @@ export class AcpManager {
         onToolCall: update => {
           if (turn.signal.aborted) return
           try { onToolActivity?.(update) } catch { /* observer */ }
-          try { this.onActivity?.({ sessionKey, update }) } catch { /* optional observer */ }
           const event = update?.sessionUpdate
-          if (event !== 'tool_call' && event !== 'tool_call_update') return
+          if (event !== 'tool_call' && event !== 'tool_call_update') {
+            try { this.onActivity?.({ sessionKey, update }) } catch { /* optional observer */ }
+            return
+          }
           const toolId = typeof update.toolCallId === 'string' ? update.toolCallId : null
           let origin = toolId ? toolOrigins.get(toolId) : undefined
           if (toolId && (event === 'tool_call' || (origin === undefined && (update.title !== undefined || update.kind !== undefined)))) {
             origin = this.isBridgeToolCall(update) ? 'bridge' : 'native'
             toolOrigins.set(toolId, origin)
           }
+          // `origin === "bridge"` means the call is already represented by a real
+          // DSH tool card; native/unknown activity belongs only to the CLI trace.
+          try { this.onActivity?.({ sessionKey, update, ...(origin ? { origin } : {}) }) } catch { /* optional observer */ }
+          try { onTraceActivity?.({ sessionKey, update, ...(origin ? { origin } : {}) }) } catch { /* observation must not affect the turn */ }
           if (origin === 'native' || (event === 'tool_call' && !this.isBridgeToolCall(update))) {
             const label = typeof update.title === 'string' && update.title.trim()
               ? update.title.trim().slice(0, 80)
