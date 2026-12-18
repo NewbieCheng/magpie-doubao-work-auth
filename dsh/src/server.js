@@ -58,7 +58,11 @@ function publicMessage(error) {
 export function registerRoutes({ ctx, manager, cli, activity, route, logger = console }) {
   const connection = ctx.connection ?? ctx.get?.('connection')
   const snapshot = (qr = false) => {
-    const state = { ...cli.status(), execution: 'reverse-mcp' }
+    const state = {
+      ...cli.status(),
+      execution: 'reverse-mcp',
+      nativeToolPolicy: manager.settings?.nativeToolPolicy === 'block' ? 'block' : 'allow',
+    }
     if (state.loggedIn && manager.account?.uid && cli.identity === createHash('sha256').update(String(manager.account.uid)).digest('hex')) {
       state.matchingWebUid = manager.account.uid
     }
@@ -151,6 +155,15 @@ export function registerRoutes({ ctx, manager, cli, activity, route, logger = co
           return sendJson(res, 200, snapshot())
         case '/cli/mode':
           throw httpError(410, '工具由反向 MCP 工具桥统一执行，不再使用旧工具模式。')
+        case '/cli/native-tools': {
+          if (body.policy !== 'allow' && body.policy !== 'block') throw httpError(400, '无效的原生工具兼容策略。')
+          await manager._mutate(async () => {
+            const previous = manager.settings.nativeToolPolicy
+            manager.settings.nativeToolPolicy = body.policy
+            try { await manager.saveSettings() } catch (error) { manager.settings.nativeToolPolicy = previous; throw error }
+          })
+          return sendJson(res, 200, snapshot())
+        }
         case '/cli/permission':
           if (!activity.decide(body.id, body.allow)) throw httpError(409, '该审批不存在或已结束。')
           return sendJson(res, 200, { ok: true, pending: activity.pending() })

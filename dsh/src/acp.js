@@ -12,21 +12,22 @@ const loginRequired = text => /login_required|未登录|还没登录|请先?登�
 const optionValue = (info, id) => info?.configOptions?.find(option => option.id === id)?.currentValue
 const BRIDGE_PREFIX = `${MCP_SERVER_NAME} / `
 const TOOL_POLICY = [
-  '【DSH 系统约束：唯一工具桥】',
-  `你只能调用 MCP 服务器 ${MCP_SERVER_NAME} 暴露的工具。所有文件、搜索、终端、代码图、Skill、团队协作与子代理操作都必须通过这些工具完成；调用由 DSH 审批并执行。`,
-  '严禁调用 CLI 自带的任何原生工具（包括文件/目录读写、搜索、shell/终端、Web/计算机操作、任务/子代理、内部管理工具），即使它们出现在工具列表里也不要调用。',
-  '一旦尝试原生工具，DSH 会立即中止本轮；不要把 CLI 的本地执行当作 DSH 结果，也不要声称未通过工具返回的操作成功。',
+  '【DSH 工具桥】',
+  `涉及 DSH 工具（包括团队协作、子代理、消息、Skill、代码图）时，优先调用 MCP 服务器 ${MCP_SERVER_NAME} 暴露的工具；这些调用由 DSH 审批并执行。`,
+  '可以使用 CLI 自带的只读搜索/读取作为辅助，但不要把它们说成 DSH 工具或 DSH 审批结果；需要审批的 CLI 原生写/执行请求会被拒绝。',
+  '若设置为“仅 DSH 工具桥”严格模式，调用任何 CLI 原生工具都会立即中止本轮。不要把未通过工具返回的操作说成已经成功。',
   '',
 ].join('\n')
 
 export class AcpManager {
-  constructor({ logger = console, fallbackCwd, exe, args, cli, bridge, onPermission, onActivity } = {}) {
+  constructor({ logger = console, fallbackCwd, exe, args, cli, bridge, nativeToolPolicy = 'allow', onPermission, onActivity } = {}) {
     this.logger = logger
     this.fallbackCwd = fallbackCwd
     this.exeOverride = exe
     this.argsOverride = args
     this.cli = cli
     this.bridge = bridge
+    this.nativeToolPolicy = nativeToolPolicy
     this.onPermission = onPermission
     this.onActivity = onActivity
     this.catalog = emptyCatalog()
@@ -277,7 +278,14 @@ export class AcpManager {
             const label = typeof update.title === 'string' && update.title.trim()
               ? update.title.trim().slice(0, 80)
               : String(update.kind || 'unknown')
-            return new ProviderError(`豆包 CLI 尝试调用原生工具「${label}」，已中止本轮；请仅通过 DSH 工具桥执行操作。`, 409, 'cli_native_tool_blocked')
+            const policy = typeof this.nativeToolPolicy === 'function' ? this.nativeToolPolicy() : this.nativeToolPolicy
+            // Hybrid compatibility (default): let the CLI's own read/search tools
+            // finish and remain visible as CLI activity. Native operations that
+            // require approval are still denied in permission(); only the strict
+            // bridge-only policy aborts on the first native tool notification.
+            if (policy === 'block') {
+              return new ProviderError(`豆包 CLI 尝试调用原生工具「${label}」，已中止本轮；请仅通过 DSH 工具桥执行操作。`, 409, 'cli_native_tool_blocked')
+            }
           }
         },
         onFinish: finish,

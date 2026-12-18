@@ -101,8 +101,8 @@ test('AcpManager binds reverse MCP server to a chat step and releases its lease 
   assert.deepEqual(reply.mcpServers, ['dsh_tools'])
   assert.equal(reply.systemPrompt.mode, 'override')
   assert.match(reply.systemPrompt.content[0].text, /^DSH 系统上下文/)
-  assert.match(reply.systemPrompt.content[0].text, /唯一工具桥/)
-  assert.match(reply.systemPrompt.content[0].text, /严禁调用 CLI 自带的任何原生工具/)
+  assert.match(reply.systemPrompt.content[0].text, /DSH 工具桥/)
+  assert.match(reply.systemPrompt.content[0].text, /需要审批的 CLI 原生写\/执行请求会被拒绝/)
   assert.equal(entered.length, 1)
   assert.deepEqual(entered[0].tools, tools)
   assert.equal(released.length, 1)
@@ -164,25 +164,32 @@ test('restart only uses session/load when the ACP peer advertised it', async t =
   }
 })
 
-test('native CLI tool attempts fail closed while DSH bridge MCP calls pass through to DSH policy', async t => {
+test('hybrid mode lets read-only native activity through, denies approval-required native requests, and keeps MCP bridge calls', async t => {
   const acp = await runtime(t)
-  await assert.rejects(run(acp, { prompt: 'write' }), error => error.code === 'cli_native_tool_blocked' && /Write/.test(error.message))
+  assert.equal(await run(acp, { prompt: 'write' }), 'WRITE_DENIED')
   const activities = []
   let observed = false
-  const allowed = await runtime(t, { onPermission: async () => { throw new Error('DSH tool approvals must run inside tools.execute') }, onActivity: event => activities.push(event) })
-  await assert.rejects(run(allowed, { prompt: 'write' }), error => error.code === 'cli_native_tool_blocked')
+  const allowed = await runtime(t, { nativeToolPolicy: 'allow', onActivity: event => activities.push(event) })
+  assert.equal(await run(allowed, { prompt: 'write' }), 'WRITE_DENIED')
   assert.equal(await run(allowed, { prompt: 'mcp-write', onToolActivity: () => { observed = true } }), 'MCP_OK')
   assert.equal(observed, true)
-  assert.ok(activities.length >= 3)
+  assert.ok(activities.length >= 4)
   assert.ok(activities.some(event => event.update.status === 'completed' && event.sessionKey === 's1'))
+  const strict = await runtime(t, { nativeToolPolicy: 'block' })
+  await assert.rejects(run(strict, { prompt: 'write' }), error => error.code === 'cli_native_tool_blocked' && /Write/.test(error.message))
 })
 
-test('approval-exempt native read activity is also aborted without producing a successful final turn', async t => {
+test('approval-exempt native read/search activity succeeds by default and aborts only in strict bridge mode', async t => {
   process.env.FAKE_ACP_MODE = 'native-activity'
   try {
-    const acp = await runtime(t)
-    await assert.rejects(run(acp, { prompt: 'hello' }), error => error.code === 'cli_native_tool_blocked' && /Read/.test(error.message))
-    const entry = [...acp.pool.values()][0]
+    const activities = []
+    const acp = await runtime(t, { onActivity: event => activities.push(event) })
+    assert.equal(await run(acp, { prompt: 'hello' }), '你好')
+    assert.ok(activities.some(event => event.update.status === 'in_progress' && event.update.kind === 'read'))
+    assert.ok(activities.some(event => event.update.status === 'completed'))
+    const strict = await runtime(t, { nativeToolPolicy: 'block' })
+    await assert.rejects(run(strict, { prompt: 'hello' }), error => error.code === 'cli_native_tool_blocked' && /Read/.test(error.message))
+    const entry = [...strict.pool.values()][0]
     assert.equal(entry.sessionId, null)
     assert.equal(entry.turn, null)
     assert.equal(entry.client.child, null)

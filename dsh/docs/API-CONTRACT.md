@@ -9,7 +9,7 @@ POST 请求必须带 `Content-Type: application/json`，请求体是 JSON 对象
 ```json
 {
   "ok": true,
-  "version": "0.6.1",
+  "version": "0.7.0",
   "loggedIn": true,
   "account": {
     "uid": "1234567890",
@@ -49,7 +49,7 @@ POST 请求必须带 `Content-Type: application/json`，请求体是 JSON 对象
   当 phase 为 `starting | waiting | verifying | saving` 时前端应轮询状态（约每 1s 一次）。
   `browserName` 可能为 `"Microsoft Edge"` 或 `"Google Chrome"`。
 - `models.source` ∈ `live | unavailable | none`。`live` 表示最近一次成功读取到豆包账号返回的实时目录；未登录为 `none`（0 个模型，不展示写死的备用列表）；读取失败为 `unavailable`（0 个模型并带 warning，或保留上次成功的 live 缓存并带 warning）。
-- `acp` 提供安装状态、模型数和登录状态。`autoApprove: false` 表示插件不无条件批准；工具由 DSH 执行器审批。原生 CLI 工具默认拒绝，反向 MCP 桥调用在 DSH 内按当前代理步骤审批。
+- `acp` 提供安装状态、模型数和登录状态。`autoApprove: false` 表示插件不无条件批准；工具由 DSH 执行器审批。`cli.nativeToolPolicy`（默认 `"allow"`）控制混合兼容：允许只读原生活动，需审批的原生写/执行请求仍拒绝；`"block"` 为仅桥接严格模式。`POST /cli/native-tools` 接受 `{policy:"allow"|"block"}` 并持久化。
 - `GET /cli` 返回 `cli` 与 `diagnostics`，扫码期间可带临时二维码；`GET /cli/pending` 仅提供审批请求。`POST /cli/login|cancel|refresh|logout` 控制官方登录；`POST /cli/permission` 接受 `{id,allow:boolean}`，每个请求只消费一次。旧 `POST /cli/mode` 返回 410，不再切换提示词工具模式。
 - `accounts` 列出网页账号；`POST /accounts/switch` 和 `POST /accounts/remove` 接受 `{uid}`。
 

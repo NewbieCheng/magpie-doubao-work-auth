@@ -4431,6 +4431,9 @@ var AccountManager = class {
     const hidden = Array.isArray(settings?.hiddenModels) ? [...new Set(settings.hiddenModels.filter((id) => typeof id === "string" && id))] : [];
     this.settings = {
       toolMode: settings?.toolMode === "cli" ? "cli" : "dsh",
+      // Hybrid compatibility is the default: CLI-native read/search tools may
+      // run inside the CLI; native requests that need approval are still denied.
+      nativeToolPolicy: settings?.nativeToolPolicy === "block" ? "block" : "allow",
       channels: { cli: settings?.channels?.cli !== false, web: settings?.channels?.web !== false },
       disabledAccounts: Array.isArray(settings?.disabledAccounts) ? settings.disabledAccounts.filter((x) => typeof x === "string") : [],
       hiddenByAccount: { ...settings?.hiddenByAccount },
@@ -5232,7 +5235,7 @@ var AccountManager = class {
     };
     return {
       ok: true,
-      version: "0.6.1",
+      version: "0.7.0",
       channels: { ...this.settings.channels },
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
@@ -5355,7 +5358,7 @@ var AcpClient = class {
     try {
       const info = await this.request("initialize", {
         protocolVersion: 1,
-        clientInfo: { name: "dsh-doubao-work", version: "0.6.1" },
+        clientInfo: { name: "dsh-doubao-work", version: "0.7.0" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
       }, START_TIMEOUT_MS);
       if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError("CLI \u63E1\u624B\u5931\u8D25\u6216\u534F\u8BAE\u7248\u672C\u4E0D\u517C\u5BB9\u3002", 502, "acp_protocol_error");
@@ -6074,20 +6077,21 @@ var loginRequired = (text) => /login_required|未登录|还没登录|请先?登�
 var optionValue = (info, id) => info?.configOptions?.find((option) => option.id === id)?.currentValue;
 var BRIDGE_PREFIX = `${MCP_SERVER_NAME} / `;
 var TOOL_POLICY = [
-  "\u3010DSH \u7CFB\u7EDF\u7EA6\u675F\uFF1A\u552F\u4E00\u5DE5\u5177\u6865\u3011",
-  `\u4F60\u53EA\u80FD\u8C03\u7528 MCP \u670D\u52A1\u5668 ${MCP_SERVER_NAME} \u66B4\u9732\u7684\u5DE5\u5177\u3002\u6240\u6709\u6587\u4EF6\u3001\u641C\u7D22\u3001\u7EC8\u7AEF\u3001\u4EE3\u7801\u56FE\u3001Skill\u3001\u56E2\u961F\u534F\u4F5C\u4E0E\u5B50\u4EE3\u7406\u64CD\u4F5C\u90FD\u5FC5\u987B\u901A\u8FC7\u8FD9\u4E9B\u5DE5\u5177\u5B8C\u6210\uFF1B\u8C03\u7528\u7531 DSH \u5BA1\u6279\u5E76\u6267\u884C\u3002`,
-  "\u4E25\u7981\u8C03\u7528 CLI \u81EA\u5E26\u7684\u4EFB\u4F55\u539F\u751F\u5DE5\u5177\uFF08\u5305\u62EC\u6587\u4EF6/\u76EE\u5F55\u8BFB\u5199\u3001\u641C\u7D22\u3001shell/\u7EC8\u7AEF\u3001Web/\u8BA1\u7B97\u673A\u64CD\u4F5C\u3001\u4EFB\u52A1/\u5B50\u4EE3\u7406\u3001\u5185\u90E8\u7BA1\u7406\u5DE5\u5177\uFF09\uFF0C\u5373\u4F7F\u5B83\u4EEC\u51FA\u73B0\u5728\u5DE5\u5177\u5217\u8868\u91CC\u4E5F\u4E0D\u8981\u8C03\u7528\u3002",
-  "\u4E00\u65E6\u5C1D\u8BD5\u539F\u751F\u5DE5\u5177\uFF0CDSH \u4F1A\u7ACB\u5373\u4E2D\u6B62\u672C\u8F6E\uFF1B\u4E0D\u8981\u628A CLI \u7684\u672C\u5730\u6267\u884C\u5F53\u4F5C DSH \u7ED3\u679C\uFF0C\u4E5F\u4E0D\u8981\u58F0\u79F0\u672A\u901A\u8FC7\u5DE5\u5177\u8FD4\u56DE\u7684\u64CD\u4F5C\u6210\u529F\u3002",
+  "\u3010DSH \u5DE5\u5177\u6865\u3011",
+  `\u6D89\u53CA DSH \u5DE5\u5177\uFF08\u5305\u62EC\u56E2\u961F\u534F\u4F5C\u3001\u5B50\u4EE3\u7406\u3001\u6D88\u606F\u3001Skill\u3001\u4EE3\u7801\u56FE\uFF09\u65F6\uFF0C\u4F18\u5148\u8C03\u7528 MCP \u670D\u52A1\u5668 ${MCP_SERVER_NAME} \u66B4\u9732\u7684\u5DE5\u5177\uFF1B\u8FD9\u4E9B\u8C03\u7528\u7531 DSH \u5BA1\u6279\u5E76\u6267\u884C\u3002`,
+  "\u53EF\u4EE5\u4F7F\u7528 CLI \u81EA\u5E26\u7684\u53EA\u8BFB\u641C\u7D22/\u8BFB\u53D6\u4F5C\u4E3A\u8F85\u52A9\uFF0C\u4F46\u4E0D\u8981\u628A\u5B83\u4EEC\u8BF4\u6210 DSH \u5DE5\u5177\u6216 DSH \u5BA1\u6279\u7ED3\u679C\uFF1B\u9700\u8981\u5BA1\u6279\u7684 CLI \u539F\u751F\u5199/\u6267\u884C\u8BF7\u6C42\u4F1A\u88AB\u62D2\u7EDD\u3002",
+  "\u82E5\u8BBE\u7F6E\u4E3A\u201C\u4EC5 DSH \u5DE5\u5177\u6865\u201D\u4E25\u683C\u6A21\u5F0F\uFF0C\u8C03\u7528\u4EFB\u4F55 CLI \u539F\u751F\u5DE5\u5177\u90FD\u4F1A\u7ACB\u5373\u4E2D\u6B62\u672C\u8F6E\u3002\u4E0D\u8981\u628A\u672A\u901A\u8FC7\u5DE5\u5177\u8FD4\u56DE\u7684\u64CD\u4F5C\u8BF4\u6210\u5DF2\u7ECF\u6210\u529F\u3002",
   ""
 ].join("\n");
 var AcpManager = class {
-  constructor({ logger = console, fallbackCwd, exe, args, cli, bridge, onPermission, onActivity } = {}) {
+  constructor({ logger = console, fallbackCwd, exe, args, cli, bridge, nativeToolPolicy = "allow", onPermission, onActivity } = {}) {
     this.logger = logger;
     this.fallbackCwd = fallbackCwd;
     this.exeOverride = exe;
     this.argsOverride = args;
     this.cli = cli;
     this.bridge = bridge;
+    this.nativeToolPolicy = nativeToolPolicy;
     this.onPermission = onPermission;
     this.onActivity = onActivity;
     this.catalog = emptyCatalog();
@@ -6358,7 +6362,10 @@ var AcpManager = class {
           }
           if (origin === "native" || event === "tool_call" && !this.isBridgeToolCall(update)) {
             const label = typeof update.title === "string" && update.title.trim() ? update.title.trim().slice(0, 80) : String(update.kind || "unknown");
-            return new ProviderError(`\u8C46\u5305 CLI \u5C1D\u8BD5\u8C03\u7528\u539F\u751F\u5DE5\u5177\u300C${label}\u300D\uFF0C\u5DF2\u4E2D\u6B62\u672C\u8F6E\uFF1B\u8BF7\u4EC5\u901A\u8FC7 DSH \u5DE5\u5177\u6865\u6267\u884C\u64CD\u4F5C\u3002`, 409, "cli_native_tool_blocked");
+            const policy = typeof this.nativeToolPolicy === "function" ? this.nativeToolPolicy() : this.nativeToolPolicy;
+            if (policy === "block") {
+              return new ProviderError(`\u8C46\u5305 CLI \u5C1D\u8BD5\u8C03\u7528\u539F\u751F\u5DE5\u5177\u300C${label}\u300D\uFF0C\u5DF2\u4E2D\u6B62\u672C\u8F6E\uFF1B\u8BF7\u4EC5\u901A\u8FC7 DSH \u5DE5\u5177\u6865\u6267\u884C\u64CD\u4F5C\u3002`, 409, "cli_native_tool_blocked");
+            }
           }
         },
         onFinish: finish
@@ -7378,7 +7385,11 @@ function publicMessage(error) {
 function registerRoutes({ ctx, manager, cli, activity, route, logger = console }) {
   const connection = ctx.connection ?? ctx.get?.("connection");
   const snapshot = (qr = false) => {
-    const state = { ...cli.status(), execution: "reverse-mcp" };
+    const state = {
+      ...cli.status(),
+      execution: "reverse-mcp",
+      nativeToolPolicy: manager.settings?.nativeToolPolicy === "block" ? "block" : "allow"
+    };
     if (state.loggedIn && manager.account?.uid && cli.identity === createHash8("sha256").update(String(manager.account.uid)).digest("hex")) {
       state.matchingWebUid = manager.account.uid;
     }
@@ -7470,6 +7481,20 @@ function registerRoutes({ ctx, manager, cli, activity, route, logger = console }
           return sendJson2(res, 200, snapshot());
         case "/cli/mode":
           throw httpError(410, "\u5DE5\u5177\u7531\u53CD\u5411 MCP \u5DE5\u5177\u6865\u7EDF\u4E00\u6267\u884C\uFF0C\u4E0D\u518D\u4F7F\u7528\u65E7\u5DE5\u5177\u6A21\u5F0F\u3002");
+        case "/cli/native-tools": {
+          if (body.policy !== "allow" && body.policy !== "block") throw httpError(400, "\u65E0\u6548\u7684\u539F\u751F\u5DE5\u5177\u517C\u5BB9\u7B56\u7565\u3002");
+          await manager._mutate(async () => {
+            const previous = manager.settings.nativeToolPolicy;
+            manager.settings.nativeToolPolicy = body.policy;
+            try {
+              await manager.saveSettings();
+            } catch (error) {
+              manager.settings.nativeToolPolicy = previous;
+              throw error;
+            }
+          });
+          return sendJson2(res, 200, snapshot());
+        }
         case "/cli/permission":
           if (!activity.decide(body.id, body.allow)) throw httpError(409, "\u8BE5\u5BA1\u6279\u4E0D\u5B58\u5728\u6216\u5DF2\u7ED3\u675F\u3002");
           return sendJson2(res, 200, { ok: true, pending: activity.pending() });
@@ -7595,7 +7620,13 @@ function apply(ctx) {
     manager.getModels({ force: true }).catch(() => {
     });
   } });
-  const acp = new AcpManager({ logger, cli, bridge, onActivity: (event) => activity.tool(event) });
+  const acp = new AcpManager({
+    logger,
+    cli,
+    bridge,
+    nativeToolPolicy: () => manager?.settings?.nativeToolPolicy === "block" ? "block" : "allow",
+    onActivity: (event) => activity.tool(event)
+  });
   manager = new AccountManager({
     fetcher,
     logger,

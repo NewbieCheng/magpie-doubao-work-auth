@@ -16,11 +16,11 @@
 
 </div>
 
-> **DeepSeek Harness 插件 · v0.6.1**　[安装包与发布说明](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases/tag/dsh-v0.6.1) · [使用指南](dsh/README.md)
+> **DeepSeek Harness 插件 · v0.7.0**　[安装包与发布说明](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases/tag/dsh-v0.7.0) · [使用指南](dsh/README.md)
 >
-> **新版**：DSH 完整系统提示通过官方 ACP `systemPrompt` 覆盖发给 CLI；CLI 原生工具活动立即中止本轮（fail-closed），工具只通过按步骤绑定的反向 MCP 桥交由 DSH 审批执行；提示或工具目录变化自动重连并保留会话。
+> **新版**：混合兼容模式默认放行 CLI 原生只读搜索/读取，避免在真实工具已经执行后反复误中止；需要审批的原生写/执行请求仍拒绝，DSH 工具/团队/子代理继续经反向 MCP 桥交由 DSH 审批执行。可在设置「工具」切换严格模式。
 >
-> 本分支保留上游 `next`（0.6.0-rc.1），并在 `dsh/` 提供豆包工作插件。新版优先接入官方 CLI，支持扫码登录、模型与推理档位选择、网页多账号切换、订阅额度和本地用量统计。DSH 工具经可控 ACP 会话、系统提示覆盖和反向 MCP 桥执行；CLI 原生工具活动会中止本轮，尚非纯模型 API 或无副作用保证。
+> 本分支保留上游 `next`（0.6.0-rc.1），并在 `dsh/` 提供豆包工作插件。新版优先接入官方 CLI，支持扫码登录、模型与推理档位选择、网页多账号切换、订阅额度和本地用量统计。DSH 工具经可控 ACP 会话、系统提示覆盖和反向 MCP 桥执行；CLI 原生只读搜索可在本地执行，尚非纯模型 API 或无副作用保证。
 >
 > **下一步：[v0.7.0 图片生成计划](dsh/README.md#下一步计划v070-图片生成)**。将先核实账号能力和计费，再接入文生图、参考图编辑、对话内预览与保存。当前版本支持网页图片输入，尚不支持生图。
 

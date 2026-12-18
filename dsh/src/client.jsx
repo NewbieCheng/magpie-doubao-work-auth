@@ -311,7 +311,7 @@ function CliCard({ cli, busy, run, count, openModels, error }) {
         </button> : null}
         {loggedIn ? <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" disabled={!!busy} onClick={() => setConfirm(true)}>退出 CLI</button> : null}
       </div>}
-      {loggedIn && <p className="dbw-acp-note"><ShieldIcon size={13} />官方 CLI 共用一个登录账号。DSH 完整系统提示会覆盖 CLI 默认提示，工具仅允许通过反向 MCP 桥交由 DSH 执行和审批；CLI 尝试原生工具会中止本轮。</p>}
+      {loggedIn && <p className="dbw-acp-note"><ShieldIcon size={13} />官方 CLI 共用一个登录账号。DSH 完整系统提示会覆盖 CLI 默认提示；默认允许 CLI 原生只读搜索，需要审批的原生操作仍拒绝，DSH 工具经反向 MCP 桥执行。</p>}
       </div>
       {scanning ? <aside className="dbw-cli-qr" aria-live="polite">
         <div className="dbw-qr-frame">{qr ? <img src={qr} alt="官方豆包 CLI 登录二维码" draggable={false} /> : <Spinner size={24} />}</div>
@@ -953,13 +953,24 @@ function PermissionRequests({ floating = false }) {
   </div>
 }
 
-function ToolsTab({ cli, events }) {
+function ToolsTab({ cli, events, run, busy }) {
+  const policy = cli?.nativeToolPolicy === 'block' ? 'block' : 'allow'
   return <>
     <PermissionRequests />
     <section className="dbw-card">
+      <h3>原生工具兼容</h3>
+      {[
+        ['allow', '允许原生只读搜索（默认 · 推荐）', 'CLI 自带的只读搜索/文件读取可以直接执行，不因工具标题不同而中止。需要 CLI 审批的原生写/执行请求仍被拒绝；DSH 工具、团队与子代理继续通过反向 MCP 工具桥，由 DSH 执行器处理审批、结果和取消。'],
+        ['block', '仅 DSH 工具桥（严格）', '任何不属于 dsh_tools 的 CLI 原生工具活动一旦上报，就立即中止本轮并报 cli_native_tool_blocked。严格模式可避免任务继续，但 CLI 可能在通知到达前已做内部读取。'],
+      ].map(([value, label, hint]) => <label key={value} className="dbw-mode">
+        <input type="radio" checked={policy === value} disabled={!cli || !!busy} onChange={() => run('native-tools', { policy: value })} />
+        <span><strong>{label}</strong><span className="dbw-card-sub">{hint}</span></span>
+      </label>)}
+    </section>
+    <section className="dbw-card">
       <h3>反向 MCP 工具桥</h3>
-      <p className="dbw-card-sub">DSH 系统提示通过 ACP <code>systemPrompt: override</code> 覆盖 CLI 默认提示，并附加“只能使用 <code>dsh_tools</code>”的约束。每一步只向当前 DSH 代理开放它已获准的工具，由 DSH 执行器处理审批、结果和取消；需要 CLI 审批的原生工具被拒绝，任何已上报的 CLI 原生工具活动会立即中止本轮并报错。</p>
-      <p className="dbw-card-sub">这是基于官方 CLI 可控接口的 fail-closed 方案，不是纯模型补全 API。若 CLI 在发出 ACP 工具活动前已执行内部读取，插件无法撤回；仍建议只在可信项目中使用，并在真实模型下复核活动记录。</p>
+      <p className="dbw-card-sub">DSH 系统提示通过 ACP <code>systemPrompt: override</code> 传给 CLI。每一步只向当前 DSH 代理开放它已获准的工具，由 DSH 执行器处理审批、结果和取消；模型切换、档位或系统提示变化时会重连并用 <code>session/load</code> 保留原生上下文。</p>
+      <p className="dbw-card-sub">这是基于官方 CLI 可控接口的混合兼容方案，不是纯模型补全 API 或内核级沙箱。原生写入、删除和终端执行若请求审批会被拒绝；官方明确免审批的只读搜索/读取仍由 CLI 自己执行，不会出现在 DSH 工具调用卡中，但会记录在下方活动列表。</p>
       <p className="dbw-card-sub">未绑定当前步骤、步骤已取消或工具不在工具集中的请求会被拒绝。自定义模型请在「模型」中配置。</p>
     </section>
     <EventList events={events} />
@@ -1547,12 +1558,12 @@ export function DoubaoWorkSection(props = {}) {
       </div>
 
       <div role="tabpanel" id={`${id}-tools`} aria-labelledby={`${id}-tools-tab`} hidden={tab !== 'tools'}>
-        {tab === 'tools' ? <ToolsTab cli={cli} events={events} /> : null}
+        {tab === 'tools' ? <ToolsTab cli={cli} events={events} run={runCli} busy={cliBusy} /> : null}
       </div>
       <div role="tabpanel" id={`${id}-diagnostics`} aria-labelledby={`${id}-diagnostics-tab`} hidden={tab !== 'diagnostics'}>
         {tab === 'diagnostics' ? <>
           <section className="dbw-card">
-            <div className="dbw-card-head"><h3>豆包工作 v0.6.1</h3>
+            <div className="dbw-card-head"><h3>豆包工作 v0.7.0</h3>
               <button type="button" className="dbw-btn dbw-btn--small" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>GitHub <ExternalIcon size={13} /></button>
             </div>
             <p>官方 CLI：{cli?.version || (cli?.installed ? '已安装' : '未检测到')} · {cli?.loggedIn ? '已登录' : '未确认登录'}</p>

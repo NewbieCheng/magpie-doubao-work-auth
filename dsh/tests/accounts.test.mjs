@@ -286,6 +286,7 @@ test('saved web accounts survive switching and restart; removal affects only the
   manager.getModels = async () => liveResult(manager, new Map())
   await manager.ensureReady()
   assert.equal(manager.settings.toolMode, 'dsh')
+  assert.equal(manager.settings.nativeToolPolicy, 'allow')
   const overrides = structuredClone(manager.settings.modelOverrides)
   for (const value of ['test-a', 'test-b']) {
     await manager.completeLogin([{ name: 'sessionid', value, domain: '.doubao.com', path: '/' }])

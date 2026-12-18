@@ -62,7 +62,11 @@ export function apply(ctx) {
     manager.invalidateCli()
     manager.getModels({ force: true }).catch(() => {})
   } })
-  const acp = new AcpManager({ logger, cli, bridge, onActivity: event => activity.tool(event) })
+  const acp = new AcpManager({
+    logger, cli, bridge,
+    nativeToolPolicy: () => manager?.settings?.nativeToolPolicy === 'block' ? 'block' : 'allow',
+    onActivity: event => activity.tool(event),
+  })
   manager = new AccountManager({
     fetcher,
     logger,
