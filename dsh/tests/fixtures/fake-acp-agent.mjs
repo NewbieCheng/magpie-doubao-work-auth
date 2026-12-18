@@ -25,6 +25,7 @@ try { fakeModels = JSON.parse(process.env.FAKE_ACP_MODELS || '[]') } catch { fak
 let currentModel = flag('--model') || fakeModels[0]?.modelId
 let currentEffort = flag('--effort') || fakeModels.find(m => m.modelId === currentModel)?.defaultEffort
 let lastMcpServers = []
+let lastSystemPrompt
 const catalog = () => fakeModels.length ? fakeModels : (currentModel ? [{ modelId: currentModel, levels: ['low', 'medium', 'high', 'max'], defaultEffort: currentEffort }] : [])
 function configOptions() {
   const options = []
@@ -108,6 +109,7 @@ stdin.on('data', async (chunk) => {
       const sessionId = 'fake-session-1'
       // DSH 插件 fork：用 FAKE_ACP_MODELS 注入模型目录，供 AcpManager 集成测试验证。
       lastMcpServers = Array.isArray(params.mcpServers) ? params.mcpServers.map(server => server.name) : []
+      lastSystemPrompt = params.systemPrompt ?? null
       send({ jsonrpc: '2.0', id, result: { sessionId, modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Always ask' }] }, configOptions: configOptions() } })
       notify('session/update', {
         sessionId,
@@ -125,6 +127,7 @@ stdin.on('data', async (chunk) => {
         continue
       }
       lastMcpServers = Array.isArray(params.mcpServers) ? params.mcpServers.map(server => server.name) : []
+      lastSystemPrompt = params.systemPrompt ?? null
       send({ jsonrpc: '2.0', id, result: { modes: { currentModeId: 'default', availableModes: [] }, configOptions: configOptions() } })
       continue
     }
@@ -150,7 +153,7 @@ stdin.on('data', async (chunk) => {
       const commandText = text.trim().split(/\r?\n/).at(-1).trim()
       turn++
       if (commandText === 'probe' || commandText === 'fs-check') {
-        const reply = { pid: process.pid, model: currentModel, effort: currentEffort, argvModel: flag('--model'), cwd: process.cwd(), turn, loaded, clientCapabilities, mcpServers: lastMcpServers }
+        const reply = { pid: process.pid, model: currentModel, effort: currentEffort, argvModel: flag('--model'), cwd: process.cwd(), turn, loaded, clientCapabilities, mcpServers: lastMcpServers, systemPrompt: lastSystemPrompt }
         if (commandText === 'fs-check') {
           reply.read = await askClient('fs/read_text_file', { sessionId, path: 'fake.txt' })
           reply.write = await askClient('fs/write_text_file', { sessionId, path: 'fake.txt', content: 'DENIED' })
@@ -299,11 +302,13 @@ stdin.on('data', async (chunk) => {
       }
 
       // 普通回复：分两块推，验证流式
-      for (const update of [
-        { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '准备' } },
-        { sessionUpdate: 'tool_call', toolCallId: 'x', kind: 'read', status: 'in_progress', rawInput: { path: 'private' } },
-        { sessionUpdate: 'tool_call_update', toolCallId: 'x', status: 'completed' },
-      ]) notify('session/update', { sessionId, update })
+      notify('session/update', { sessionId, update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '准备' } } })
+      if (mode === 'native-activity') {
+        for (const update of [
+          { sessionUpdate: 'tool_call', toolCallId: 'x', title: 'Read', kind: 'read', status: 'in_progress', rawInput: { path: 'private' } },
+          { sessionUpdate: 'tool_call_update', toolCallId: 'x', status: 'completed' },
+        ]) notify('session/update', { sessionId, update })
+      }
       for (const piece of ['你', '好']) {
         notify('session/update', {
           sessionId,

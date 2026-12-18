@@ -5232,7 +5232,7 @@ var AccountManager = class {
     };
     return {
       ok: true,
-      version: "0.5.1",
+      version: "0.6.0",
       channels: { ...this.settings.channels },
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
@@ -5355,7 +5355,7 @@ var AcpClient = class {
     try {
       const info = await this.request("initialize", {
         protocolVersion: 1,
-        clientInfo: { name: "dsh-doubao-work", version: "0.5.1" },
+        clientInfo: { name: "dsh-doubao-work", version: "0.6.0" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
       }, START_TIMEOUT_MS);
       if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError("CLI \u63E1\u624B\u5931\u8D25\u6216\u534F\u8BAE\u7248\u672C\u4E0D\u517C\u5BB9\u3002", 502, "acp_protocol_error");
@@ -5505,7 +5505,8 @@ var AcpClient = class {
     await this.ensureStarted();
     return this.request("session/new", {
       cwd: cwd || process.cwd(),
-      mcpServers: options.mcpServers ?? []
+      mcpServers: options.mcpServers ?? [],
+      ...options.systemPrompt !== void 0 ? { systemPrompt: options.systemPrompt } : {}
     });
   }
   /** 复活一个已有会话。跨进程可用（实测过）。 */
@@ -5515,7 +5516,8 @@ var AcpClient = class {
     return this.request("session/load", {
       sessionId,
       cwd: cwd || process.cwd(),
-      mcpServers: options.mcpServers ?? []
+      mcpServers: options.mcpServers ?? [],
+      ...options.systemPrompt !== void 0 ? { systemPrompt: options.systemPrompt } : {}
     });
   }
   /** 发一条消息。内容通过 onUpdate 流式回来，这里只等最终 stopReason。 */
@@ -5649,7 +5651,7 @@ async function prepareSession(deps, signal) {
   let loaded = false;
   if (id && client.capabilities?.loadSession === true) {
     try {
-      info = await client.loadSession(id, cwd, { mcpServers });
+      info = await client.loadSession(id, cwd, { mcpServers, systemPrompt: deps.systemPrompt });
       loaded = true;
     } catch (error) {
       if (![-32002, -32901].includes(error?.acpCode)) throw error;
@@ -5658,7 +5660,7 @@ async function prepareSession(deps, signal) {
   } else id = null;
   signal.throwIfAborted();
   if (!id) {
-    info = await client.newSession(cwd, { mcpServers });
+    info = await client.newSession(cwd, { mcpServers, systemPrompt: deps.systemPrompt });
     id = info?.sessionId;
   }
   signal.throwIfAborted();
@@ -5751,8 +5753,10 @@ async function chatAcp(deps, input, init = {}) {
           delta({ reasoning_content: piece });
         } else if (event === "tool_call" || event === "tool_call_update") {
           try {
-            deps.onToolCall?.(update);
-          } catch {
+            const rejected = deps.onToolCall?.(update);
+            if (rejected instanceof Error) close(rejected);
+          } catch (error) {
+            close(error);
           }
         }
       });
@@ -6070,10 +6074,10 @@ var loginRequired = (text) => /login_required|未登录|还没登录|请先?登�
 var optionValue = (info, id) => info?.configOptions?.find((option) => option.id === id)?.currentValue;
 var BRIDGE_PREFIX = `${MCP_SERVER_NAME} / `;
 var TOOL_POLICY = [
-  "\u3010DSH \u5DE5\u5177\u6865\u3011",
-  `\u6240\u6709\u6587\u4EF6\u3001\u641C\u7D22\u3001\u7EC8\u7AEF\u3001\u4EE3\u7801\u56FE\u3001\u56E2\u961F\u534F\u4F5C\u4E0E\u5B50\u4EE3\u7406\u64CD\u4F5C\u5FC5\u987B\u8C03\u7528 MCP \u670D\u52A1\u5668 ${MCP_SERVER_NAME} \u63D0\u4F9B\u7684\u5DE5\u5177\uFF1B\u8FD9\u4E9B\u8C03\u7528\u7531 DSH \u5BA1\u6279\u5E76\u6267\u884C\u3002`,
-  "\u7981\u6B62\u4F7F\u7528 CLI \u81EA\u5E26\u6587\u4EF6\u3001\u7EC8\u7AEF\u6216\u5B50\u4EE3\u7406\u5DE5\u5177\uFF0C\u4E5F\u4E0D\u8981\u628A\u5DE5\u5177\u8C03\u7528\u5199\u6210\u666E\u901A\u6587\u672C\u3002",
-  "\u5DE5\u5177\u5931\u8D25\u6216\u5BA1\u6279\u88AB\u62D2\u65F6\uFF0C\u8BF7\u6839\u636E\u8FD4\u56DE\u7684\u771F\u5B9E\u9519\u8BEF\u5904\u7406\uFF0C\u4E0D\u8981\u58F0\u79F0\u64CD\u4F5C\u6210\u529F\u3002",
+  "\u3010DSH \u7CFB\u7EDF\u7EA6\u675F\uFF1A\u552F\u4E00\u5DE5\u5177\u6865\u3011",
+  `\u4F60\u53EA\u80FD\u8C03\u7528 MCP \u670D\u52A1\u5668 ${MCP_SERVER_NAME} \u66B4\u9732\u7684\u5DE5\u5177\u3002\u6240\u6709\u6587\u4EF6\u3001\u641C\u7D22\u3001\u7EC8\u7AEF\u3001\u4EE3\u7801\u56FE\u3001Skill\u3001\u56E2\u961F\u534F\u4F5C\u4E0E\u5B50\u4EE3\u7406\u64CD\u4F5C\u90FD\u5FC5\u987B\u901A\u8FC7\u8FD9\u4E9B\u5DE5\u5177\u5B8C\u6210\uFF1B\u8C03\u7528\u7531 DSH \u5BA1\u6279\u5E76\u6267\u884C\u3002`,
+  "\u4E25\u7981\u8C03\u7528 CLI \u81EA\u5E26\u7684\u4EFB\u4F55\u539F\u751F\u5DE5\u5177\uFF08\u5305\u62EC\u6587\u4EF6/\u76EE\u5F55\u8BFB\u5199\u3001\u641C\u7D22\u3001shell/\u7EC8\u7AEF\u3001Web/\u8BA1\u7B97\u673A\u64CD\u4F5C\u3001\u4EFB\u52A1/\u5B50\u4EE3\u7406\u3001\u5185\u90E8\u7BA1\u7406\u5DE5\u5177\uFF09\uFF0C\u5373\u4F7F\u5B83\u4EEC\u51FA\u73B0\u5728\u5DE5\u5177\u5217\u8868\u91CC\u4E5F\u4E0D\u8981\u8C03\u7528\u3002",
+  "\u4E00\u65E6\u5C1D\u8BD5\u539F\u751F\u5DE5\u5177\uFF0CDSH \u4F1A\u7ACB\u5373\u4E2D\u6B62\u672C\u8F6E\uFF1B\u4E0D\u8981\u628A CLI \u7684\u672C\u5730\u6267\u884C\u5F53\u4F5C DSH \u7ED3\u679C\uFF0C\u4E5F\u4E0D\u8981\u58F0\u79F0\u672A\u901A\u8FC7\u5DE5\u5177\u8FD4\u56DE\u7684\u64CD\u4F5C\u6210\u529F\u3002",
   ""
 ].join("\n");
 var AcpManager = class {
@@ -6173,7 +6177,8 @@ var AcpManager = class {
     return args;
   }
   isBridgeToolCall(toolCall) {
-    return toolCall?.kind === "other" && typeof toolCall.title === "string" && toolCall.title.startsWith(BRIDGE_PREFIX);
+    if (toolCall?.kind !== "other" || typeof toolCall.title !== "string") return false;
+    return toolCall.title.startsWith(BRIDGE_PREFIX) || toolCall.title.startsWith(`mcp__${MCP_SERVER_NAME}__`) || toolCall.title.startsWith(`${MCP_SERVER_NAME}__`);
   }
   /**
    * Official native tools are never allowed to bypass DSH. Our bridged MCP calls
@@ -6211,7 +6216,7 @@ var AcpManager = class {
     const key = JSON.stringify([sessionKey, cwd, kind]);
     let entry = this.pool.get(key);
     if (entry?.turn) throw new ProviderError("\u540C\u4E00 DSH \u4F1A\u8BDD\u6B63\u5728\u6267\u884C\u6A21\u578B\u8C03\u7528\uFF0C\u8BF7\u7B49\u5F85\u6216\u5148\u505C\u6B62\u4E0A\u4E00\u8F6E\u3002", 409, "acp_busy");
-    if (!entry) entry = { route: randomUUID10(), selectedRaw: void 0, selectedLevel: void 0, systemHash: void 0 };
+    if (!entry) entry = { route: randomUUID10(), selectedRaw: void 0, selectedLevel: void 0, systemPromptHash: void 0 };
     const mainChat = kind === "chat";
     let lease = null;
     if (this.bridge && mainChat) {
@@ -6221,6 +6226,12 @@ var AcpManager = class {
       }
     }
     const bridgeSignature = lease ? createHash6("sha256").update(JSON.stringify(lease.schemas ?? [])).digest("hex") : null;
+    const systemText = typeof system === "string" ? system.trim() : "";
+    const effectiveSystem = lease ? `${systemText ? `${systemText}
+
+` : ""}${TOOL_POLICY}` : systemText;
+    const systemPromptHash = effectiveSystem ? createHash6("sha256").update(effectiveSystem).digest("hex") : null;
+    const systemPrompt = effectiveSystem ? { mode: "override", content: [{ type: "text", text: effectiveSystem }] } : void 0;
     const clientArgs = this.argsFor(raw, level);
     if (!entry.client) {
       const mcpServers = lease ? await this.bridge.serverConfig(entry.route) : [];
@@ -6232,13 +6243,15 @@ var AcpManager = class {
         requestHandler: (method, params) => method === "session/request_permission" ? this.permission(entry, params) : void 0
       });
     } else {
-      if (lease && (!entry.hasBridge || entry.bridgeSignature !== bridgeSignature)) {
+      const changedSystem = entry.systemPromptHash !== systemPromptHash;
+      const changedBridge = entry.hasBridge !== Boolean(lease) || lease && (entry.bridgeSignature !== bridgeSignature || !entry.hasBridge);
+      if (changedBridge || changedSystem) {
         entry.client.stop();
         entry.selectedRaw = void 0;
         entry.selectedLevel = void 0;
-        entry.systemHash = void 0;
       }
       if (lease) entry.mcpServers = await this.bridge.serverConfig(entry.route);
+      else entry.mcpServers = [];
       entry.client.args = clientArgs;
       if (!entry.client.child) {
         entry.selectedRaw = void 0;
@@ -6247,6 +6260,7 @@ var AcpManager = class {
     }
     entry.hasBridge = Boolean(lease);
     entry.bridgeSignature = bridgeSignature;
+    entry.systemPromptHash = systemPromptHash;
     this.pool.delete(key);
     this.pool.set(key, entry);
     const idle = [...this.pool].filter(([, other]) => other !== entry && !other.turn);
@@ -6284,21 +6298,9 @@ var AcpManager = class {
     };
     try {
       let text = prompt;
-      if (typeof system === "string" && system.trim()) {
-        const hash = createHash6("sha256").update(system).digest("hex");
-        if (entry.systemHash !== hash) {
-          text = `<dsh_context>
-${system}
-</dsh_context>
-
-${text}`;
-          entry.systemHash = hash;
-        }
-      }
       if (lease) text = TOOL_POLICY + text;
       const configureSession = async (sessionId, info) => {
         if (info) {
-          entry.systemHash = void 0;
           if (optionValue(info, "model") == null) {
             entry.selectedRaw = raw;
             entry.selectedLevel = level;
@@ -6323,6 +6325,7 @@ ${text}`;
           entry.selectedLevel = level;
         }
       };
+      const toolOrigins = /* @__PURE__ */ new Map();
       const response = await chatAcp({
         client: entry.client,
         cwd,
@@ -6330,6 +6333,7 @@ ${text}`;
         rawModelId: raw,
         effort: level,
         mcpServers: entry.mcpServers ?? [],
+        systemPrompt,
         configureSession,
         onSession: (id) => {
           turn.acpId = id;
@@ -6340,8 +6344,22 @@ ${text}`;
             onToolActivity?.(update);
           } catch {
           }
-          Promise.resolve(this.onActivity?.({ sessionKey, update })).catch(() => {
-          });
+          try {
+            this.onActivity?.({ sessionKey, update });
+          } catch {
+          }
+          const event = update?.sessionUpdate;
+          if (event !== "tool_call" && event !== "tool_call_update") return;
+          const toolId = typeof update.toolCallId === "string" ? update.toolCallId : null;
+          let origin = toolId ? toolOrigins.get(toolId) : void 0;
+          if (toolId && (event === "tool_call" || origin === void 0 && (update.title !== void 0 || update.kind !== void 0))) {
+            origin = this.isBridgeToolCall(update) ? "bridge" : "native";
+            toolOrigins.set(toolId, origin);
+          }
+          if (origin === "native" || event === "tool_call" && !this.isBridgeToolCall(update)) {
+            const label = typeof update.title === "string" && update.title.trim() ? update.title.trim().slice(0, 80) : String(update.kind || "unknown");
+            return new ProviderError(`\u8C46\u5305 CLI \u5C1D\u8BD5\u8C03\u7528\u539F\u751F\u5DE5\u5177\u300C${label}\u300D\uFF0C\u5DF2\u4E2D\u6B62\u672C\u8F6E\uFF1B\u8BF7\u4EC5\u901A\u8FC7 DSH \u5DE5\u5177\u6865\u6267\u884C\u64CD\u4F5C\u3002`, 409, "cli_native_tool_blocked");
+          }
         },
         onFinish: finish
       }, "https://www.doubao.com/v1/chat/completions", {
@@ -7047,6 +7065,16 @@ ${text}`);
   if (!parts.length) parts.push(lastUserTextFromMessages(messages));
   return parts.join("\n\n");
 }
+function nativeCliSystem(options) {
+  const parts = [];
+  if (typeof options.system === "string" && options.system.trim()) parts.push(options.system.trim());
+  for (const message of options.messages ?? []) {
+    if (message?.role !== "system" && message?.role !== "developer") continue;
+    const text = textOf(message.content).trim();
+    if (text) parts.push(text);
+  }
+  return [...new Set(parts)].join("\n\n");
+}
 function rateBadge(model) {
   if (model.transport === "acp") return { text: "\u672C\u673A CLI", tone: "info" };
   if (!model.rate) return void 0;
@@ -7104,6 +7132,8 @@ function mapErrorToFailure(error, LlmError2) {
       code = "TIMEOUT";
     } else if (rawCode === "acp_cli_missing") {
       code = "UNKNOWN";
+    } else if (rawCode === "cli_native_tool_blocked") {
+      code = "INVALID_REQUEST";
     } else if (status === 429) {
       code = /quota|额度|积分/.test(rawCode + " " + message) ? "QUOTA" : "RATE_LIMIT";
     } else if (status >= 500) {
@@ -7209,7 +7239,7 @@ function createDoubaoAdapterClass({ LlmAdapter: LlmAdapter2, LlmError: LlmError2
             effort: options.reasoningEffort ?? model.defaultEffort,
             prompt: text2,
             tools: options.tools ?? [],
-            system: typeof options.system === "string" ? options.system : void 0,
+            system: nativeCliSystem(options),
             purpose: options.purpose,
             cwd,
             sessionKey: String(options.sessionId),

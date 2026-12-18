@@ -54,6 +54,22 @@ export function nativeCliPrompt(options) {
   return parts.join('\n\n')
 }
 
+/**
+ * DSH carries the agent system prompt as leading `role:"system"` messages.
+ * Forward those (and developer updates) as one native system-prompt override;
+ * `options.system` is still supported for auxiliary/third-party callers.
+ */
+export function nativeCliSystem(options) {
+  const parts = []
+  if (typeof options.system === 'string' && options.system.trim()) parts.push(options.system.trim())
+  for (const message of options.messages ?? []) {
+    if (message?.role !== 'system' && message?.role !== 'developer') continue
+    const text = textOf(message.content).trim()
+    if (text) parts.push(text)
+  }
+  return [...new Set(parts)].join('\n\n')
+}
+
 function rateBadge(model) {
   if (model.transport === 'acp') return { text: '本机 CLI', tone: 'info' }
   if (!model.rate) return undefined
@@ -120,6 +136,8 @@ export function mapErrorToFailure(error, LlmError) {
       code = 'TIMEOUT'
     } else if (rawCode === 'acp_cli_missing') {
       code = 'UNKNOWN'
+    } else if (rawCode === 'cli_native_tool_blocked') {
+      code = 'INVALID_REQUEST'
     } else if (status === 429) {
       code = /quota|额度|积分/.test(rawCode + ' ' + message) ? 'QUOTA' : 'RATE_LIMIT'
     } else if (status >= 500) {
@@ -230,7 +248,7 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
             effort: options.reasoningEffort ?? model.defaultEffort,
             prompt: text,
             tools: options.tools ?? [],
-            system: typeof options.system === 'string' ? options.system : undefined,
+            system: nativeCliSystem(options),
             purpose: options.purpose,
             cwd,
             sessionKey: String(options.sessionId),

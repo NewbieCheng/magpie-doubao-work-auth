@@ -311,7 +311,7 @@ function CliCard({ cli, busy, run, count, openModels, error }) {
         </button> : null}
         {loggedIn ? <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" disabled={!!busy} onClick={() => setConfirm(true)}>退出 CLI</button> : null}
       </div>}
-      {loggedIn && <p className="dbw-acp-note"><ShieldIcon size={13} />官方 CLI 共用一个登录账号。工具通过反向 MCP 桥交由 DSH 执行和审批。</p>}
+      {loggedIn && <p className="dbw-acp-note"><ShieldIcon size={13} />官方 CLI 共用一个登录账号。DSH 完整系统提示会覆盖 CLI 默认提示，工具仅允许通过反向 MCP 桥交由 DSH 执行和审批；CLI 尝试原生工具会中止本轮。</p>}
       </div>
       {scanning ? <aside className="dbw-cli-qr" aria-live="polite">
         <div className="dbw-qr-frame">{qr ? <img src={qr} alt="官方豆包 CLI 登录二维码" draggable={false} /> : <Spinner size={24} />}</div>
@@ -958,7 +958,8 @@ function ToolsTab({ cli, events }) {
     <PermissionRequests />
     <section className="dbw-card">
       <h3>反向 MCP 工具桥</h3>
-      <p className="dbw-card-sub">每一步只向当前 DSH 代理开放它已获准的工具，由 DSH 执行器处理审批、结果和取消。模型与工具循环由官方 CLI 管理；CLI 原生工具不获得放行，免审批的只读工具仍由 CLI 自己执行。此机制不是把 CLI 变成纯模型 API。</p>
+      <p className="dbw-card-sub">DSH 系统提示通过 ACP <code>systemPrompt: override</code> 覆盖 CLI 默认提示，并附加“只能使用 <code>dsh_tools</code>”的约束。每一步只向当前 DSH 代理开放它已获准的工具，由 DSH 执行器处理审批、结果和取消；需要 CLI 审批的原生工具被拒绝，任何已上报的 CLI 原生工具活动会立即中止本轮并报错。</p>
+      <p className="dbw-card-sub">这是基于官方 CLI 可控接口的 fail-closed 方案，不是纯模型补全 API。若 CLI 在发出 ACP 工具活动前已执行内部读取，插件无法撤回；仍建议只在可信项目中使用，并在真实模型下复核活动记录。</p>
       <p className="dbw-card-sub">未绑定当前步骤、步骤已取消或工具不在工具集中的请求会被拒绝。自定义模型请在「模型」中配置。</p>
     </section>
     <EventList events={events} />
@@ -1551,7 +1552,7 @@ export function DoubaoWorkSection(props = {}) {
       <div role="tabpanel" id={`${id}-diagnostics`} aria-labelledby={`${id}-diagnostics-tab`} hidden={tab !== 'diagnostics'}>
         {tab === 'diagnostics' ? <>
           <section className="dbw-card">
-            <div className="dbw-card-head"><h3>豆包工作 v0.5.1</h3>
+            <div className="dbw-card-head"><h3>豆包工作 v0.6.0</h3>
               <button type="button" className="dbw-btn dbw-btn--small" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>GitHub <ExternalIcon size={13} /></button>
             </div>
             <p>官方 CLI：{cli?.version || (cli?.installed ? '已安装' : '未检测到')} · {cli?.loggedIn ? '已登录' : '未确认登录'}</p>

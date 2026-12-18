@@ -12,10 +12,10 @@ const loginRequired = text => /login_required|未登录|还没登录|请先?登�
 const optionValue = (info, id) => info?.configOptions?.find(option => option.id === id)?.currentValue
 const BRIDGE_PREFIX = `${MCP_SERVER_NAME} / `
 const TOOL_POLICY = [
-  '【DSH 工具桥】',
-  `所有文件、搜索、终端、代码图、团队协作与子代理操作必须调用 MCP 服务器 ${MCP_SERVER_NAME} 提供的工具；这些调用由 DSH 审批并执行。`,
-  '禁止使用 CLI 自带文件、终端或子代理工具，也不要把工具调用写成普通文本。',
-  '工具失败或审批被拒时，请根据返回的真实错误处理，不要声称操作成功。',
+  '【DSH 系统约束：唯一工具桥】',
+  `你只能调用 MCP 服务器 ${MCP_SERVER_NAME} 暴露的工具。所有文件、搜索、终端、代码图、Skill、团队协作与子代理操作都必须通过这些工具完成；调用由 DSH 审批并执行。`,
+  '严禁调用 CLI 自带的任何原生工具（包括文件/目录读写、搜索、shell/终端、Web/计算机操作、任务/子代理、内部管理工具），即使它们出现在工具列表里也不要调用。',
+  '一旦尝试原生工具，DSH 会立即中止本轮；不要把 CLI 的本地执行当作 DSH 结果，也不要声称未通过工具返回的操作成功。',
   '',
 ].join('\n')
 
@@ -116,7 +116,8 @@ export class AcpManager {
   }
 
   isBridgeToolCall(toolCall) {
-    return toolCall?.kind === 'other' && typeof toolCall.title === 'string' && toolCall.title.startsWith(BRIDGE_PREFIX)
+    if (toolCall?.kind !== 'other' || typeof toolCall.title !== 'string') return false
+    return toolCall.title.startsWith(BRIDGE_PREFIX) || toolCall.title.startsWith(`mcp__${MCP_SERVER_NAME}__`) || toolCall.title.startsWith(`${MCP_SERVER_NAME}__`)
   }
 
   /**
@@ -152,7 +153,7 @@ export class AcpManager {
     const key = JSON.stringify([sessionKey, cwd, kind])
     let entry = this.pool.get(key)
     if (entry?.turn) throw new ProviderError('同一 DSH 会话正在执行模型调用，请等待或先停止上一轮。', 409, 'acp_busy')
-    if (!entry) entry = { route: randomUUID(), selectedRaw: undefined, selectedLevel: undefined, systemHash: undefined }
+    if (!entry) entry = { route: randomUUID(), selectedRaw: undefined, selectedLevel: undefined, systemPromptHash: undefined }
     const mainChat = kind === 'chat'
     let lease = null
     if (this.bridge && mainChat) {
@@ -162,6 +163,14 @@ export class AcpManager {
       }
     }
     const bridgeSignature = lease ? createHash('sha256').update(JSON.stringify(lease.schemas ?? [])).digest('hex') : null
+    const systemText = typeof system === 'string' ? system.trim() : ''
+    const effectiveSystem = lease
+      ? `${systemText ? `${systemText}\n\n` : ''}${TOOL_POLICY}`
+      : systemText
+    const systemPromptHash = effectiveSystem ? createHash('sha256').update(effectiveSystem).digest('hex') : null
+    const systemPrompt = effectiveSystem
+      ? { mode: 'override', content: [{ type: 'text', text: effectiveSystem }] }
+      : undefined
     const clientArgs = this.argsFor(raw, level)
     if (!entry.client) {
       const mcpServers = lease ? await this.bridge.serverConfig(entry.route) : []
@@ -171,15 +180,19 @@ export class AcpManager {
         requestHandler: (method, params) => method === 'session/request_permission' ? this.permission(entry, params) : undefined,
       })
     } else {
-      if (lease && (!entry.hasBridge || entry.bridgeSignature !== bridgeSignature)) {
-        // MCP servers and their tool catalog are fixed when an ACP session connects.
-        // On a changed live tool set, reconnect and let session/load preserve the conversation.
+      const changedSystem = entry.systemPromptHash !== systemPromptHash
+      const changedBridge = entry.hasBridge !== Boolean(lease)
+        || (lease && (entry.bridgeSignature !== bridgeSignature || !entry.hasBridge))
+      if (changedBridge || changedSystem) {
+        // MCP servers, their tool catalog and the system prompt are fixed when an ACP
+        // session connects. On a live change, reconnect; session/load preserves the
+        // native conversation while applying the new context.
         entry.client.stop()
         entry.selectedRaw = undefined
         entry.selectedLevel = undefined
-        entry.systemHash = undefined
       }
       if (lease) entry.mcpServers = await this.bridge.serverConfig(entry.route)
+      else entry.mcpServers = []
       entry.client.args = clientArgs
       if (!entry.client.child) {
         entry.selectedRaw = undefined
@@ -188,6 +201,7 @@ export class AcpManager {
     }
     entry.hasBridge = Boolean(lease)
     entry.bridgeSignature = bridgeSignature
+    entry.systemPromptHash = systemPromptHash
     this.pool.delete(key)
     this.pool.set(key, entry)
     // Retain recent conversations, but bound idle official CLI processes.
@@ -218,18 +232,9 @@ export class AcpManager {
     }
     try {
       let text = prompt
-      if (typeof system === 'string' && system.trim()) {
-        const hash = createHash('sha256').update(system).digest('hex')
-        if (entry.systemHash !== hash) {
-          text = `<dsh_context>\n${system}\n</dsh_context>\n\n${text}`
-          entry.systemHash = hash
-        }
-      }
       if (lease) text = TOOL_POLICY + text
       const configureSession = async (sessionId, info) => {
         if (info) {
-          // A fresh/loaded native context needs the DSH instructions for this agent again.
-          entry.systemHash = undefined
           if (optionValue(info, 'model') == null) {
             // CLI implementations without reported model options are already bound by launch args.
             entry.selectedRaw = raw
@@ -252,13 +257,28 @@ export class AcpManager {
           entry.selectedLevel = level
         }
       }
+      const toolOrigins = new Map()
       const response = await chatAcp({
-        client: entry.client, cwd, entry, rawModelId: raw, effort: level, mcpServers: entry.mcpServers ?? [], configureSession,
+        client: entry.client, cwd, entry, rawModelId: raw, effort: level, mcpServers: entry.mcpServers ?? [], systemPrompt, configureSession,
         onSession: id => { turn.acpId = id },
         onToolCall: update => {
           if (turn.signal.aborted) return
           try { onToolActivity?.(update) } catch { /* observer */ }
-          Promise.resolve(this.onActivity?.({ sessionKey, update })).catch(() => {})
+          try { this.onActivity?.({ sessionKey, update }) } catch { /* optional observer */ }
+          const event = update?.sessionUpdate
+          if (event !== 'tool_call' && event !== 'tool_call_update') return
+          const toolId = typeof update.toolCallId === 'string' ? update.toolCallId : null
+          let origin = toolId ? toolOrigins.get(toolId) : undefined
+          if (toolId && (event === 'tool_call' || (origin === undefined && (update.title !== undefined || update.kind !== undefined)))) {
+            origin = this.isBridgeToolCall(update) ? 'bridge' : 'native'
+            toolOrigins.set(toolId, origin)
+          }
+          if (origin === 'native' || (event === 'tool_call' && !this.isBridgeToolCall(update))) {
+            const label = typeof update.title === 'string' && update.title.trim()
+              ? update.title.trim().slice(0, 80)
+              : String(update.kind || 'unknown')
+            return new ProviderError(`豆包 CLI 尝试调用原生工具「${label}」，已中止本轮；请仅通过 DSH 工具桥执行操作。`, 409, 'cli_native_tool_blocked')
+          }
         },
         onFinish: finish,
       }, 'https://www.doubao.com/v1/chat/completions', {

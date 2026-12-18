@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createDoubaoAdapterClass, ROUTE, mapErrorToFailure, nativeCliPrompt } from '../src/adapter.js'
+import { createDoubaoAdapterClass, ROUTE, mapErrorToFailure, nativeCliPrompt, nativeCliSystem } from '../src/adapter.js'
 import { sseResponse } from '../src/magpie/chat.mjs'
 import { prepareRequest } from '../src/magpie/protocol.mjs'
 import { readDoubao } from '../src/magpie/stream.mjs'
@@ -225,6 +225,17 @@ test('native CLI prompt keeps only current-turn text and rejects image blocks in
   ]
   assert.equal(nativeCliPrompt({ messages: history }), '第一条提醒\n\n第二条提醒')
   assert.throws(() => nativeCliPrompt({ messages: [{ role: 'user', content: [{ type: 'text', text: '看图' }, { type: 'image', attachment: {} }] }] }), error => error.code === 'UNSUPPORTED_CONTENT')
+})
+
+test('native CLI system prompt is collected from DSH role:system/developer messages, not only options.system', () => {
+  const messages = [
+    { role: 'system', content: [{ type: 'text', text: 'DSH 主系统提示' }] },
+    { role: 'developer', content: [{ type: 'text', text: '动态工具更新' }] },
+    { role: 'user', content: [{ type: 'text', text: '用户问题' }] },
+  ]
+  assert.equal(nativeCliSystem({ messages }), 'DSH 主系统提示\n\n动态工具更新')
+  assert.equal(nativeCliSystem({ system: '辅助调用系统提示', messages: [] }), '辅助调用系统提示')
+  assert.equal(nativeCliSystem({ system: '重复提示', messages: [{ role: 'system', content: '重复提示' }] }), '重复提示')
 })
 
 test('ACP stream routes to local CLI with workdir and session isolation, skipping web session', async () => {

@@ -24,7 +24,7 @@ npm i -g @bytedance/doubao-cli
 doubao login
 ```
 
-Scan the official CLI QR code in settings or verify a terminal login. Select a text-only `· CLI` model and effort. The official ACP session runs the agent loop; tools admitted for the current DSH agent step are exposed through a reverse MCP bridge and executed by DSH with the initiating agent, tool set, step and abort signal. Team, subagent and messaging tools use this same path when admitted. Native CLI tools that request approval are denied. Read-only native calls that never ask may still run inside the CLI; forwarding DSH instructions discourages this but is not a kernel sandbox. Choose a web model for image input.
+Scan the official CLI QR code in settings or verify a terminal login. Select a text-only `· CLI` model and effort. The full DSH system prompt is sent through the official ACP `systemPrompt` override with an exclusive `dsh_tools` policy. Tools admitted for the current DSH agent step are exposed through a reverse MCP bridge and executed by DSH with the initiating agent, tool set, step and abort signal. Team, subagent and messaging tools use this same path when admitted. Native CLI tools that request approval are denied; any native tool activity reported to ACP immediately aborts the turn with an error. This is not a kernel sandbox: internal side effects produced before a native tool update is reported cannot be undone. Choose a web model for image input.
 
 ### Using it in a conversation
 

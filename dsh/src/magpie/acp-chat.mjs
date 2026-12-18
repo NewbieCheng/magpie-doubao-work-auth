@@ -72,7 +72,7 @@ async function prepareSession(deps, signal) {
   let loaded = false
   if (id && client.capabilities?.loadSession === true) {
     try {
-      info = await client.loadSession(id, cwd, { mcpServers })
+      info = await client.loadSession(id, cwd, { mcpServers, systemPrompt: deps.systemPrompt })
       loaded = true
     } catch (error) {
       if (![-32002, -32901].includes(error?.acpCode)) throw error
@@ -81,7 +81,7 @@ async function prepareSession(deps, signal) {
   } else id = null
   signal.throwIfAborted()
   if (!id) {
-    info = await client.newSession(cwd, { mcpServers })
+    info = await client.newSession(cwd, { mcpServers, systemPrompt: deps.systemPrompt })
     id = info?.sessionId
   }
   signal.throwIfAborted()
@@ -171,7 +171,10 @@ export async function chatAcp(deps, input, init = {}) {
         } else if (event === 'tool_call' || event === 'tool_call_update') {
           // DSH tools execute through the bridge and retain their own approval/result path.
           // Never disguise CLI tool activity as reasoning text.
-          try { deps.onToolCall?.(update) } catch { /* optional observer */ }
+          try {
+            const rejected = deps.onToolCall?.(update)
+            if (rejected instanceof Error) close(rejected)
+          } catch (error) { close(error) }
         }
       })
       signal.addEventListener('abort', cancel, { once: true })

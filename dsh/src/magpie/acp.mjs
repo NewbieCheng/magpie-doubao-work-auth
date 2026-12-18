@@ -153,7 +153,7 @@ export class AcpClient {
     try {
       const info = await this.request('initialize', {
         protocolVersion: 1,
-        clientInfo: { name: 'dsh-doubao-work', version: '0.5.1' },
+        clientInfo: { name: 'dsh-doubao-work', version: '0.6.0' },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       }, START_TIMEOUT_MS)
 
@@ -311,6 +311,7 @@ export class AcpClient {
     return this.request('session/new', {
       cwd: cwd || process.cwd(),
       mcpServers: options.mcpServers ?? [],
+      ...(options.systemPrompt !== undefined ? { systemPrompt: options.systemPrompt } : {}),
     })
   }
 
@@ -322,6 +323,7 @@ export class AcpClient {
       sessionId,
       cwd: cwd || process.cwd(),
       mcpServers: options.mcpServers ?? [],
+      ...(options.systemPrompt !== undefined ? { systemPrompt: options.systemPrompt } : {}),
     })
   }
 

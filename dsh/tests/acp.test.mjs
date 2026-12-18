@@ -33,7 +33,8 @@ async function run(acp, patch = {}) {
   const response = await acp.chat({ ...request, ...patch })
   if (!response.ok) throw new Error((await response.json()).error.code)
   const events = await Array.fromAsync(parseSseEvents(response.body))
-  assert.equal(events.some(event => event.error), false)
+  const failed = events.find(event => event.error)
+  if (failed) throw Object.assign(new Error(failed.error.message || failed.error.code), { code: failed.error.code })
   return events.map(e => e.choices[0]?.delta?.content ?? '').join('')
 }
 
@@ -98,6 +99,10 @@ test('AcpManager binds reverse MCP server to a chat step and releases its lease 
   const tools = [{ name: 'read', description: 'Read a file', parameters: { type: 'object', properties: { path: { type: 'string' } } } }]
   const reply = JSON.parse(await run(acp, { prompt: 'probe', tools, system: 'DSH 系统上下文', purpose: 'chat' }))
   assert.deepEqual(reply.mcpServers, ['dsh_tools'])
+  assert.equal(reply.systemPrompt.mode, 'override')
+  assert.match(reply.systemPrompt.content[0].text, /^DSH 系统上下文/)
+  assert.match(reply.systemPrompt.content[0].text, /唯一工具桥/)
+  assert.match(reply.systemPrompt.content[0].text, /严禁调用 CLI 自带的任何原生工具/)
   assert.equal(entered.length, 1)
   assert.deepEqual(entered[0].tools, tools)
   assert.equal(released.length, 1)
@@ -107,8 +112,10 @@ test('auxiliary model calls keep separate native sessions and do not block the a
   const acp = await runtime(t)
   const controller = new AbortController()
   const main = await acp.chat({ ...request, prompt: 'hang', purpose: 'chat', signal: controller.signal })
-  const aux = JSON.parse(await run(acp, { prompt: 'probe', purpose: 'session-title' }))
+  const aux = JSON.parse(await run(acp, { prompt: 'probe', purpose: 'session-title', system: '只生成简短标题' }))
   assert.equal(aux.turn, 1)
+  assert.equal(aux.systemPrompt.mode, 'override')
+  assert.equal(aux.systemPrompt.content[0].text, '只生成简短标题')
   controller.abort()
   assert.equal(await main.text(), '')
 })
@@ -139,7 +146,12 @@ test('dynamic tool-set changes reconnect MCP with the new catalog while preservi
   const fourth = JSON.parse(await run(acp, { prompt: 'probe', tools: [read, extra] }))
   assert.equal(fourth.pid, third.pid)
   assert.equal(fourth.turn, 2)
-  assert.equal(released.length, 4)
+  const fifth = JSON.parse(await run(acp, { prompt: 'probe', tools: [read, extra], system: '新的 DSH 系统提示' }))
+  assert.notEqual(fifth.pid, fourth.pid)
+  assert.equal(fifth.loaded, true)
+  assert.equal(fifth.systemPrompt.mode, 'override')
+  assert.match(fifth.systemPrompt.content[0].text, /^新的 DSH 系统提示/)
+  assert.equal(released.length, 5)
 })
 
 test('restart only uses session/load when the ACP peer advertised it', async t => {
@@ -152,17 +164,31 @@ test('restart only uses session/load when the ACP peer advertised it', async t =
   }
 })
 
-test('native CLI auto-denies its own tools while DSH bridge MCP calls pass through to DSH policy', async t => {
+test('native CLI tool attempts fail closed while DSH bridge MCP calls pass through to DSH policy', async t => {
   const acp = await runtime(t)
-  assert.equal(await run(acp, { prompt: 'write' }), 'WRITE_DENIED')
+  await assert.rejects(run(acp, { prompt: 'write' }), error => error.code === 'cli_native_tool_blocked' && /Write/.test(error.message))
   const activities = []
   let observed = false
   const allowed = await runtime(t, { onPermission: async () => { throw new Error('DSH tool approvals must run inside tools.execute') }, onActivity: event => activities.push(event) })
-  assert.equal(await run(allowed, { prompt: 'write' }), 'WRITE_DENIED')
+  await assert.rejects(run(allowed, { prompt: 'write' }), error => error.code === 'cli_native_tool_blocked')
   assert.equal(await run(allowed, { prompt: 'mcp-write', onToolActivity: () => { observed = true } }), 'MCP_OK')
   assert.equal(observed, true)
-  assert.ok(activities.length >= 4)
+  assert.ok(activities.length >= 3)
   assert.ok(activities.some(event => event.update.status === 'completed' && event.sessionKey === 's1'))
+})
+
+test('approval-exempt native read activity is also aborted without producing a successful final turn', async t => {
+  process.env.FAKE_ACP_MODE = 'native-activity'
+  try {
+    const acp = await runtime(t)
+    await assert.rejects(run(acp, { prompt: 'hello' }), error => error.code === 'cli_native_tool_blocked' && /Read/.test(error.message))
+    const entry = [...acp.pool.values()][0]
+    assert.equal(entry.sessionId, null)
+    assert.equal(entry.turn, null)
+    assert.equal(entry.client.child, null)
+  } finally {
+    delete process.env.FAKE_ACP_MODE
+  }
 })
 
 test('abort, reader cancellation and account reset release pending ACP requests', { timeout: 5000 }, async t => {
