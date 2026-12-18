@@ -1,0 +1,170 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createDoubaoAdapterClass, ROUTE, mapErrorToFailure } from '../src/adapter.js'
+
+class FakeLlmAdapter {
+  providerInfo(provider) { return { id: provider, name: provider } }
+}
+class FakeLlmError extends Error {
+  constructor(message, code, options = {}) {
+    super(message)
+    this.name = 'LlmError'
+    this.failure = { message, code, ...(options.status ? { status: options.status } : {}) }
+  }
+}
+
+const models = [{
+  id: 'doubao-pro', name: '豆包 Pro', rate: '0.01x', contextWindow: 256000,
+  maxTokens: 32768, levels: ['low', 'high', 'auto'], defaultEffort: 'auto', hidden: false,
+}]
+
+function makeHarness({ chat, visibleModels = models, acp, resolveWorkDir } = {}) {
+  const manager = {
+    acp,
+    getSessionCalls: 0,
+    async listVisibleModels() { return visibleModels },
+    async findModel(id) { return visibleModels.find((m) => m.id === id) ?? null },
+    async getSession() { manager.getSessionCalls += 1; return { fake: true } },
+  }
+  const Adapter = createDoubaoAdapterClass({
+    LlmAdapter: FakeLlmAdapter,
+    LlmError: FakeLlmError,
+    chat: chat ?? (async () => { throw new Error('chat not configured') }),
+    manager,
+    getAttachments: () => undefined,
+    resolveWorkDir,
+  })
+  const adapter = new Adapter()
+  adapter.testManager = manager
+  return adapter
+}
+
+const prompt = { provider: ROUTE, model: 'doubao-pro', messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] }
+
+test('adapter advertises models, badge, modalities and reasoning efforts', async () => {
+  const adapter = makeHarness()
+  assert.deepEqual(adapter.providerInfo(ROUTE), { id: ROUTE, name: '豆包工作' })
+  const list = await adapter.listModels(ROUTE)
+  assert.equal(list.length, 1)
+  assert.deepEqual(list[0].badge, { text: '0.01x', tone: 'success' })
+  assert.deepEqual(list[0].inputModalities, ['text', 'image'])
+  const info = await adapter.resolveModel(ROUTE, 'doubao-pro')
+  assert.equal(info.context.contextWindow, 256000)
+  assert.equal(info.defaultMaxTokens, 32768)
+  assert.equal(info.reasoning.defaultEffort, 'auto')
+  assert.deepEqual(info.reasoning.efforts.map((e) => e.id), ['low', 'high', 'auto'])
+})
+
+test('adapter streams SSE into DSH chunks and passes attribution/request wire body', async () => {
+  let seen
+  const chat = async (session, url, init) => {
+    seen = { session, url, init, body: JSON.parse(init.body) }
+    const sse = [
+      'data: {"choices":[{"delta":{"reasoning_content":"思考"}}]}\n\n',
+      'data: {"choices":[{"delta":{"content":"你好"}}]}\n\n',
+      'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7}}\n\n',
+      'data: [DONE]\n\n',
+    ].join('')
+    return new Response(sse, { status: 200, headers: { 'content-type': 'text/event-stream; charset=utf-8' } })
+  }
+  const adapter = makeHarness({ chat })
+  const chunks = []
+  for await (const chunk of adapter.stream({ ...prompt, system: 'sys', maxTokens: 100, reasoningEffort: 'high' })) chunks.push(chunk)
+  assert.equal(seen.url, 'https://www.doubao.com/v1/chat/completions')
+  assert.equal(seen.body.model, 'doubao-pro')
+  assert.equal(seen.body.reasoning_effort, 'high')
+  assert.equal(seen.body.max_tokens, 100)
+  assert.equal(seen.body.messages[0].content, 'sys')
+  assert.deepEqual(chunks.map((c) => c.type), ['block-start', 'reasoning-delta', 'block-start', 'text-delta', 'block-end', 'block-end', 'usage', 'finish'])
+  assert.deepEqual(chunks.at(-1), { type: 'finish', reason: { kind: 'stop' } })
+})
+
+test('adapter rejects unsupported reasoning effort and nonexistent models', async () => {
+  const adapter = makeHarness()
+  const collect = async (iter) => { const out = []; for await (const c of iter) out.push(c); return out }
+  const badEffort = await collect(adapter.stream({ ...prompt, reasoningEffort: 'max' }))
+  assert.equal(badEffort.at(-1).reason.failure.code, 'UNSUPPORTED_REASONING_EFFORT')
+  const unknown = await collect(adapter.stream({ ...prompt, model: 'nope' }))
+  assert.equal(unknown.at(-1).reason.failure.code, 'UNKNOWN_MODEL')
+})
+
+test('adapter maps HTTP error responses and retry-after to LlmError failures', async () => {
+  const chat = async () => new Response(JSON.stringify({ error: { message: '登录过期', code: 'sign_in_expired' } }), {
+    status: 401, headers: { 'content-type': 'application/json', 'retry-after': '7' },
+  })
+  const adapter = makeHarness({ chat })
+  const chunks = []
+  for await (const chunk of adapter.stream(prompt)) chunks.push(chunk)
+  assert.equal(chunks.length, 1)
+  assert.equal(chunks[0].reason.kind, 'error')
+  assert.equal(chunks[0].reason.failure.code, 'ACCOUNT_SIGN_IN_REQUIRED')
+  assert.equal(chunks[0].reason.failure.status, 401)
+})
+
+test('mapErrorToFailure handles rate limit, quota wall, network, and abort', () => {
+  assert.equal(mapErrorToFailure({ status: 429, message: 'too many' }, FakeLlmError).code, 'RATE_LIMIT')
+  assert.equal(mapErrorToFailure({ status: 403, upstreamCode: 'captcha_required', message: '冷却' }, FakeLlmError).code, 'CONTENT_REFUSED')
+  assert.equal(mapErrorToFailure({ message: 'fetch failed' }, FakeLlmError).code, 'TRANSPORT')
+  assert.equal(mapErrorToFailure({ name: 'AbortError' }, FakeLlmError).code, 'ABORTED')
+})
+
+const acpModels = [{
+  id: 'acp-kimi', name: 'Kimi · ACP', rate: '本机 CLI', transport: 'acp',
+  contextWindow: 256000, levels: [], defaultEffort: null, hidden: false,
+}]
+
+test('ACP models advertise text-only modality and local CLI badge', async () => {
+  const adapter = makeHarness({ visibleModels: acpModels, acp: {} })
+  const list = await adapter.listModels(ROUTE)
+  assert.equal(list.length, 1)
+  assert.deepEqual(list[0].inputModalities, ['text'])
+  assert.deepEqual(list[0].badge, { text: '本机 CLI', tone: 'info' })
+  assert.match(list[0].description, /本地 ACP|本机 ACP/)
+  const info = await adapter.resolveModel(ROUTE, 'acp-kimi')
+  assert.deepEqual(info.inputModalities, ['text'])
+  assert.equal(info.reasoning, undefined)
+  assert.equal(info.defaultMaxTokens, undefined)
+})
+
+test('ACP stream routes to local CLI with workdir and session isolation, skipping web session', async () => {
+  let seen
+  const acp = {
+    async chat(input) {
+      seen = input
+      const sse = [
+        'data: {"choices":[{"delta":{"content":"读到了"}}]}\n\n',
+        'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}\n\n',
+        'data: [DONE]\n\n',
+      ].join('')
+      return new Response(sse, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+    },
+  }
+  const adapter = makeHarness({ visibleModels: acpModels, acp, resolveWorkDir: () => 'F:/work/project' })
+  const messages = [
+    { role: 'user', content: [{ type: 'text', text: '旧问题' }] },
+    { role: 'assistant', content: [{ type: 'text', text: '旧回答' }] },
+    { role: 'user', content: [{ type: 'text', text: '读一下 package.json' }] },
+  ]
+  const chunks = []
+  for await (const chunk of adapter.stream({ provider: ROUTE, model: 'acp-kimi', messages, sessionId: 'sess-123', tools: [{ name: 'x' }] })) chunks.push(chunk)
+  assert.equal(adapter.testManager.getSessionCalls, 0)
+  assert.equal(seen.model, 'acp-kimi')
+  assert.equal(seen.prompt, '读一下 package.json')
+  assert.equal(seen.cwd, 'F:/work/project')
+  assert.equal(seen.sessionKey, 'sess-123')
+  assert.equal(seen.signal, undefined)
+  assert.equal(chunks.at(-1).reason.kind, 'stop')
+  assert.equal(chunks.find((c) => c.type === 'text-delta').text, '读到了')
+})
+
+test('ACP login errors and missing text map to actionable LLM failures', async () => {
+  const acp = {
+    async chat() { throw Object.assign(new Error('Authentication required: 请先运行 doubao login'), { code: 'acp_error' }) },
+  }
+  const adapter = makeHarness({ visibleModels: acpModels, acp })
+  const collect = async (iter) => { const out = []; for await (const c of iter) out.push(c); return out }
+  const failed = await collect(adapter.stream({ ...prompt, model: 'acp-kimi' }))
+  assert.equal(failed.at(-1).reason.failure.code, 'ACCOUNT_SIGN_IN_REQUIRED')
+  const empty = await collect(adapter.stream({ ...prompt, model: 'acp-kimi', messages: [{ role: 'user', content: [{ type: 'image', attachment: { attachmentId: 'sha256:x' } }] }] }))
+  assert.equal(empty.at(-1).reason.failure.code, 'UNSUPPORTED_CONTENT')
+})

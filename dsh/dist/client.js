@@ -1,0 +1,897 @@
+window.__ModuleLoader__.load({id:"dsh-doubao-work",factory:(require)=>{var module={exports:{}};var exports=module.exports;
+var __create = Object.create;
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
+var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+// src/client.jsx
+var client_exports = {};
+__export(client_exports, {
+  DoubaoWorkSection: () => DoubaoWorkSection,
+  apply: () => apply,
+  inject: () => inject
+});
+module.exports = __toCommonJS(client_exports);
+var import_react = __toESM(require("react"), 1);
+
+// src/client.css
+var client_default = '/* Doubao Work settings surface. All colors derive from DSH theme tokens. */\n.dbw-root {\n  --dbw-accent: #2f6bff;\n  --dbw-accent-strong: #2458dc;\n  --dbw-accent-soft: color-mix(in srgb, var(--dbw-accent) 11%, transparent);\n  --dbw-text: var(--dsw-alias-label-primary, #1b1c1e);\n  --dbw-text-2: var(--dsw-alias-label-secondary, #5f636b);\n  --dbw-text-3: var(--dsw-alias-state-idle-primary, #8a8f98);\n  --dbw-border: var(--dsw-alias-border-l1, rgba(120, 125, 140, 0.2));\n  --dbw-border-2: var(--dsw-alias-border-l2, rgba(120, 125, 140, 0.34));\n  --dbw-surface: var(--dsw-alias-bg-layer-1, #ffffff);\n  --dbw-surface-2: var(--dsw-alias-bg-layer-2, #f4f5f8);\n  --dbw-base: var(--dsw-alias-bg-base, #fafbfc);\n  --dbw-ok: var(--dsw-alias-state-success-primary, #17935a);\n  --dbw-err: var(--dsw-alias-state-error-primary, #d83a35);\n  --dbw-warn: var(--dsw-alias-state-warn-primary, #b26a00);\n  --dbw-radius: 14px;\n  --dbw-shadow: 0 1px 2px rgba(15, 23, 42, 0.035), 0 8px 24px -18px rgba(15, 23, 42, 0.25);\n  width: 100%;\n  max-width: 880px;\n  margin: 0 auto;\n  padding: 6px 2px 36px;\n  box-sizing: border-box;\n  color: var(--dbw-text);\n  font-family: inherit;\n  font-size: 14px;\n  line-height: 1.62;\n  -webkit-font-smoothing: antialiased;\n}\n.dbw-root *, .dbw-root *::before, .dbw-root *::after { box-sizing: border-box; }\n.dbw-root h2, .dbw-root h3, .dbw-root h4, .dbw-root p, .dbw-root ul, .dbw-root ol { margin: 0; }\n.dbw-root button, .dbw-root input, .dbw-root textarea { font-family: inherit; }\n.dbw-root button:focus-visible, .dbw-root input:focus-visible, .dbw-root textarea:focus-visible {\n  outline: 2px solid var(--dbw-accent);\n  outline-offset: 2px;\n}\n\n.dbw-header {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 18px;\n  padding: 2px 2px 18px;\n}\n.dbw-header--embedded {\n  align-items: center;\n  padding: 0 2px 14px;\n  justify-content: flex-end;\n}\n.dbw-brand { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }\n.dbw-logo {\n  flex: none;\n  display: grid;\n  place-items: center;\n  width: 48px;\n  height: 48px;\n  border-radius: 13px;\n  background: var(--dbw-surface);\n  border: 1px solid var(--dbw-border);\n  box-shadow: var(--dbw-shadow);\n}\n.dbw-brand-mark { display: block; flex: none; }\n.dbw-brand-text { min-width: 0; }\n.dbw-brand-text h2 { font-size: 21px; line-height: 1.3; font-weight: 650; letter-spacing: -0.01em; }\n.dbw-brand-text p { margin-top: 4px; color: var(--dbw-text-2); font-size: 13px; line-height: 1.55; max-width: 590px; }\n\n.dbw-status-chip {\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  gap: 7px;\n  height: 28px;\n  padding: 0 11px;\n  border: 1px solid var(--dbw-border);\n  border-radius: 999px;\n  background: var(--dbw-surface);\n  color: var(--dbw-text-2);\n  font-size: 12px;\n  font-weight: 500;\n  white-space: nowrap;\n}\n.dbw-status-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--dbw-text-3);\n}\n.dbw-status-chip[data-state="ok"] { color: var(--dbw-ok); border-color: color-mix(in srgb, var(--dbw-ok) 28%, var(--dbw-border)); background: color-mix(in srgb, var(--dbw-ok) 7%, var(--dbw-surface)); }\n.dbw-status-chip[data-state="ok"] .dbw-status-dot { background: var(--dbw-ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dbw-ok) 16%, transparent); }\n.dbw-status-chip[data-state="wait"] { color: var(--dbw-accent); border-color: color-mix(in srgb, var(--dbw-accent) 30%, var(--dbw-border)); background: var(--dbw-accent-soft); }\n.dbw-status-chip[data-state="wait"] .dbw-status-dot { background: var(--dbw-accent); animation: dbw-pulse-dot 1.35s ease-in-out infinite; }\n\n.dbw-tabs {\n  display: flex;\n  align-items: center;\n  gap: 26px;\n  border-bottom: 1px solid var(--dbw-border);\n  margin-bottom: 18px;\n  padding: 0 2px;\n}\n.dbw-tab {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 40px;\n  padding: 0 1px;\n  border: 0;\n  background: transparent;\n  color: var(--dbw-text-2);\n  font-size: 13.5px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: color 140ms ease;\n}\n.dbw-tab:hover { color: var(--dbw-text); }\n.dbw-tab[aria-selected="true"] { color: var(--dbw-text); font-weight: 600; }\n.dbw-tab[aria-selected="true"]::after {\n  content: "";\n  position: absolute;\n  left: 0;\n  right: 0;\n  bottom: -1px;\n  height: 2px;\n  border-radius: 2px;\n  background: var(--dbw-accent);\n}\n.dbw-tab-count {\n  display: inline-grid;\n  place-items: center;\n  min-width: 18px;\n  height: 18px;\n  padding: 0 5px;\n  border-radius: 6px;\n  background: var(--dbw-surface-2);\n  color: var(--dbw-text-2);\n  font-size: 10.5px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n}\n.dbw-tab[aria-selected="true"] .dbw-tab-count { color: var(--dbw-accent); background: var(--dbw-accent-soft); }\n\n.dbw-notices { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }\n.dbw-notices:empty { display: none; }\n.dbw-alert {\n  display: flex;\n  align-items: flex-start;\n  gap: 9px;\n  padding: 10px 12px;\n  border: 1px solid var(--dbw-border);\n  border-radius: 11px;\n  background: var(--dbw-surface);\n  font-size: 12.5px;\n  line-height: 1.55;\n}\n.dbw-alert > svg { flex: none; margin-top: 2px; }\n.dbw-alert > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }\n.dbw-alert strong { display: block; font-weight: 600; margin-bottom: 1px; }\n.dbw-alert--error {\n  color: var(--dbw-text);\n  border-color: color-mix(in srgb, var(--dbw-err) 28%, var(--dbw-border));\n  background: color-mix(in srgb, var(--dbw-err) 6%, var(--dbw-surface));\n}\n.dbw-alert--error > svg { color: var(--dbw-err); }\n.dbw-alert--success {\n  border-color: color-mix(in srgb, var(--dbw-ok) 26%, var(--dbw-border));\n  background: color-mix(in srgb, var(--dbw-ok) 6%, var(--dbw-surface));\n}\n.dbw-alert--success > svg { color: var(--dbw-ok); }\n.dbw-alert--compact { margin: 0 0 12px; padding: 8px 10px; }\n.dbw-alert--compact p { margin: 0; }\n.dbw-icon-btn {\n  flex: none;\n  display: grid;\n  place-items: center;\n  width: 24px;\n  height: 24px;\n  margin: -2px -4px -2px 0;\n  border: 0;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--dbw-text-2);\n  cursor: pointer;\n}\n.dbw-icon-btn:hover { background: color-mix(in srgb, var(--dbw-text) 8%, transparent); color: var(--dbw-text); }\n\n.dbw-card {\n  background: var(--dbw-surface);\n  border: 1px solid var(--dbw-border);\n  border-radius: var(--dbw-radius);\n  box-shadow: var(--dbw-shadow);\n  padding: 18px 20px;\n  margin-bottom: 14px;\n}\n.dbw-card-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 16px;\n  margin-bottom: 14px;\n}\n.dbw-card-head h3 { font-size: 15px; line-height: 1.4; font-weight: 620; letter-spacing: -0.005em; }\n.dbw-card-sub { margin-top: 3px; color: var(--dbw-text-2); font-size: 12.5px; line-height: 1.55; max-width: 560px; }\n.dbw-card-actions { flex: none; display: flex; align-items: center; gap: 8px; }\n.dbw-updated { color: var(--dbw-text-2); opacity: 0.82; font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }\n.dbw-card-foot-note { margin-top: 12px !important; padding-top: 10px; border-top: 1px dashed var(--dbw-border); color: var(--dbw-text-2); opacity: 0.84; font-size: 11.5px; line-height: 1.55; }\n\n.dbw-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 7px;\n  min-height: 34px;\n  padding: 0 13px;\n  border: 1px solid var(--dbw-border-2);\n  border-radius: 9px;\n  background: var(--dbw-surface);\n  color: var(--dbw-text);\n  font-size: 12.8px;\n  font-weight: 520;\n  line-height: 1;\n  white-space: nowrap;\n  cursor: pointer;\n  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease, box-shadow 140ms ease;\n}\n.dbw-btn:hover:not(:disabled) { background: var(--dbw-surface-2); border-color: color-mix(in srgb, var(--dbw-text) 24%, var(--dbw-border)); }\n.dbw-btn:active:not(:disabled) { transform: translateY(0.5px); }\n.dbw-btn:disabled { opacity: 0.55; cursor: default; }\n.dbw-btn--primary {\n  color: #ffffff;\n  background: var(--dbw-accent);\n  border-color: transparent;\n  box-shadow: 0 2px 6px -2px color-mix(in srgb, var(--dbw-accent) 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.16);\n}\n.dbw-btn--primary:hover:not(:disabled) { background: var(--dbw-accent-strong); border-color: transparent; }\n.dbw-btn--ghost { border-color: transparent; background: transparent; color: var(--dbw-text-2); }\n.dbw-btn--ghost:hover:not(:disabled) { color: var(--dbw-text); background: color-mix(in srgb, var(--dbw-text) 6%, transparent); border-color: transparent; }\n.dbw-btn--danger { color: var(--dbw-err); border-color: color-mix(in srgb, var(--dbw-err) 35%, var(--dbw-border)); background: color-mix(in srgb, var(--dbw-err) 5%, var(--dbw-surface)); }\n.dbw-btn--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--dbw-err) 12%, var(--dbw-surface)); border-color: color-mix(in srgb, var(--dbw-err) 50%, var(--dbw-border)); }\n.dbw-btn--small { min-height: 30px; padding: 0 10px; border-radius: 8px; font-size: 12px; gap: 5px; }\n.dbw-btn--lg { min-height: 42px; padding: 0 17px; border-radius: 10px; font-size: 13.5px; gap: 8px; }\n.dbw-link-btn {\n  flex: none;\n  align-self: center;\n  padding: 2px 4px;\n  border: 0;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--dbw-accent);\n  font-size: 12.5px;\n  font-weight: 550;\n  cursor: pointer;\n  white-space: nowrap;\n}\n.dbw-link-btn:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }\n.dbw-link-btn:disabled { opacity: 0.5; cursor: default; }\n\n.dbw-eyebrow {\n  display: inline-block;\n  color: var(--dbw-accent);\n  font-size: 10.5px;\n  font-weight: 650;\n  letter-spacing: 0.095em;\n  text-transform: uppercase;\n}\n.dbw-chip {\n  display: inline-flex;\n  align-items: center;\n  height: 21px;\n  padding: 0 7px;\n  border: 1px solid var(--dbw-border);\n  border-radius: 6px;\n  color: var(--dbw-text-2);\n  background: transparent;\n  font-size: 10.5px;\n  font-weight: 500;\n  line-height: 1;\n  white-space: nowrap;\n}\n.dbw-chip--muted { color: var(--dbw-text-3); background: var(--dbw-surface-2); border-color: transparent; }\n.dbw-chip--accent { color: var(--dbw-accent); background: var(--dbw-accent-soft); border-color: transparent; }\n.dbw-rate {\n  display: inline-flex;\n  align-items: center;\n  height: 21px;\n  padding: 0 7px;\n  border-radius: 6px;\n  background: color-mix(in srgb, var(--dbw-accent) 9%, transparent);\n  color: var(--dbw-accent);\n  font-size: 10.5px;\n  font-weight: 600;\n  line-height: 1;\n  white-space: nowrap;\n  font-variant-numeric: tabular-nums;\n}\n.dbw-rate[data-hot="true"] { background: color-mix(in srgb, var(--dbw-ok) 11%, transparent); color: var(--dbw-ok); }\n.dbw-badge {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 21px;\n  padding: 0 8px;\n  border-radius: 6px;\n  font-size: 10.5px;\n  font-weight: 550;\n  line-height: 1;\n  white-space: nowrap;\n}\n.dbw-badge--success { background: color-mix(in srgb, var(--dbw-ok) 11%, transparent); color: var(--dbw-ok); }\n.dbw-badge--muted { background: var(--dbw-surface-2); color: var(--dbw-text-2); }\n.dbw-badge--warn { background: color-mix(in srgb, var(--dbw-warn) 12%, transparent); color: var(--dbw-warn); }\n.dbw-badge--danger { background: color-mix(in srgb, var(--dbw-err) 10%, transparent); color: var(--dbw-err); }\n.dbw-badge-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }\n\n/* Hero / onboarding */\n.dbw-hero {\n  position: relative;\n  display: grid;\n  grid-template-columns: 190px minmax(0, 1fr);\n  gap: 20px;\n  align-items: center;\n  padding: 22px 22px;\n  border: 1px solid var(--dbw-border);\n  border-radius: 18px;\n  background:\n    radial-gradient(460px 230px at 0% 0%, color-mix(in srgb, var(--dbw-accent) 8%, transparent), transparent 72%),\n    var(--dbw-surface);\n  box-shadow: var(--dbw-shadow);\n  margin-bottom: 14px;\n  overflow: hidden;\n}\n.dbw-hero-art {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 10px;\n}\n.dbw-qr-wrap {\n  position: relative;\n  width: 180px;\n  height: 180px;\n  display: grid;\n  place-items: center;\n}\n.dbw-qr-box {\n  position: relative;\n  width: 158px;\n  height: 158px;\n  padding: 9px;\n  border-radius: 16px;\n  background: #ffffff;\n  box-shadow: 0 14px 30px -14px rgba(15, 23, 42, 0.35), 0 2px 6px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.06);\n  overflow: hidden;\n}\n.dbw-qr-svg { display: block; width: 100%; height: 100%; }\n.dbw-qr-center {\n  position: absolute;\n  left: 50%;\n  top: 50%;\n  transform: translate(-50%, -50%);\n  display: grid;\n  place-items: center;\n  width: 42px;\n  height: 42px;\n  border-radius: 11px;\n  background: #ffffff;\n  box-shadow: 0 0 0 5px #ffffff;\n}\n.dbw-qr-center .dbw-brand-mark { width: 32px; height: 32px; }\n.dbw-qr-scanline {\n  position: absolute;\n  left: 9px;\n  right: 9px;\n  top: 12px;\n  height: 2px;\n  border-radius: 2px;\n  background: linear-gradient(90deg, transparent, rgba(47, 107, 255, 0.85) 18%, rgba(47, 107, 255, 0.85) 82%, transparent);\n  box-shadow: 0 0 8px rgba(47, 107, 255, 0.45);\n  animation: dbw-scan 3.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;\n  pointer-events: none;\n}\n.dbw-qr-corner {\n  position: absolute;\n  width: 20px;\n  height: 20px;\n  border: 2px solid var(--dbw-accent);\n  opacity: 0.75;\n}\n.dbw-qr-corner--tl { left: 2px; top: 2px; border-right: 0; border-bottom: 0; border-radius: 8px 0 0 0; }\n.dbw-qr-corner--tr { right: 2px; top: 2px; border-left: 0; border-bottom: 0; border-radius: 0 8px 0 0; }\n.dbw-qr-corner--bl { left: 2px; bottom: 2px; border-right: 0; border-top: 0; border-radius: 0 0 0 8px; }\n.dbw-qr-corner--br { right: 2px; bottom: 2px; border-left: 0; border-top: 0; border-radius: 0 0 8px 0; }\n.dbw-qr-caption { color: var(--dbw-text-2); opacity: 0.82; font-size: 11px; line-height: 1.45; text-align: center; }\n.dbw-hero-copy { min-width: 0; }\n.dbw-hero-copy h3 { margin-top: 6px; font-size: 19px; line-height: 1.4; font-weight: 650; letter-spacing: -0.018em; }\n.dbw-hero-desc { margin-top: 8px; color: var(--dbw-text-2); font-size: 13px; line-height: 1.68; max-width: 510px; }\n.dbw-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }\n.dbw-hero-trust {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 15px;\n  margin-top: 16px;\n  padding-top: 13px;\n  border-top: 1px solid var(--dbw-border);\n  color: var(--dbw-text-2);\n  font-size: 11.5px;\n}\n.dbw-hero-trust span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }\n.dbw-hero-trust svg { color: var(--dbw-text-3); }\n\n.dbw-cookie-form {\n  margin-top: 14px;\n  padding: 12px;\n  border: 1px solid var(--dbw-border);\n  border-radius: 11px;\n  background: color-mix(in srgb, var(--dbw-base) 55%, var(--dbw-surface));\n}\n.dbw-cookie-label { display: block; margin-bottom: 6px; color: var(--dbw-text); font-size: 12.5px; font-weight: 550; }\n.dbw-textarea {\n  display: block;\n  width: 100%;\n  min-height: 76px;\n  padding: 9px 10px;\n  border: 1px solid var(--dbw-border-2);\n  border-radius: 8px;\n  background: var(--dbw-surface);\n  color: var(--dbw-text);\n  font-size: 12px;\n  line-height: 1.55;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n  resize: vertical;\n}\n.dbw-textarea::placeholder { color: var(--dbw-text-3); }\n.dbw-hint { margin-top: 6px !important; color: var(--dbw-text-2); opacity: 0.84; font-size: 11.5px; line-height: 1.55; }\n.dbw-inline-error { margin-top: 7px !important; color: var(--dbw-err); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }\n.dbw-form-actions { display: flex; align-items: center; gap: 6px; margin-top: 10px; }\n\n.dbw-steps {\n  list-style: none;\n  padding: 2px 4px 4px !important;\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 18px;\n  margin: 16px 0 14px !important;\n}\n.dbw-steps li { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }\n.dbw-step-number {\n  flex: none;\n  display: inline-grid;\n  place-items: center;\n  width: 27px;\n  height: 27px;\n  border: 1px solid color-mix(in srgb, var(--dbw-accent) 26%, var(--dbw-border));\n  border-radius: 8px;\n  background: var(--dbw-accent-soft);\n  color: var(--dbw-accent);\n  font-size: 10px;\n  font-weight: 650;\n  letter-spacing: 0.02em;\n  font-variant-numeric: tabular-nums;\n}\n.dbw-steps strong { display: block; font-size: 12.5px; font-weight: 580; line-height: 1.45; }\n.dbw-steps p { margin-top: 2px; color: var(--dbw-text-2); opacity: 0.86; font-size: 11.5px; line-height: 1.55; }\n\n.dbw-other {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  padding: 14px 18px;\n  margin-bottom: 12px;\n}\n.dbw-other-copy { min-width: 0; }\n.dbw-other h4 { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }\n.dbw-other h4 svg { color: var(--dbw-text-2); }\n.dbw-other p { margin-top: 2px; color: var(--dbw-text-2); font-size: 12px; line-height: 1.55; }\n.dbw-other-actions { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }\n.dbw-security-line {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  margin-top: 12px !important;\n  color: var(--dbw-text-3);\n  font-size: 11px;\n  line-height: 1.5;\n  text-align: center;\n}\n\n/* Waiting state */\n.dbw-waiting {\n  display: flex;\n  align-items: center;\n  gap: 28px;\n  padding: 28px 28px;\n  min-height: 228px;\n  background:\n    radial-gradient(360px 220px at 8% 40%, color-mix(in srgb, var(--dbw-accent) 10%, transparent), transparent 72%),\n    var(--dbw-surface);\n}\n.dbw-waiting-visual {\n  position: relative;\n  flex: none;\n  display: grid;\n  place-items: center;\n  width: 150px;\n  height: 150px;\n}\n.dbw-waiting-ring {\n  position: absolute;\n  left: 50%;\n  top: 50%;\n  border-radius: 50%;\n  border: 1px solid color-mix(in srgb, var(--dbw-accent) 38%, transparent);\n  transform: translate(-50%, -50%);\n  animation: dbw-ripple 2.8s ease-out infinite;\n}\n.dbw-waiting-ring--one { width: 100px; height: 100px; }\n.dbw-waiting-ring--two { width: 100px; height: 100px; animation-delay: 1.2s; }\n.dbw-waiting-core {\n  position: relative;\n  z-index: 1;\n  display: grid;\n  place-items: center;\n  width: 68px;\n  height: 68px;\n  border: 1px solid color-mix(in srgb, var(--dbw-accent) 24%, var(--dbw-border));\n  border-radius: 20px;\n  background: var(--dbw-surface);\n  color: var(--dbw-accent);\n  box-shadow: 0 12px 24px -14px color-mix(in srgb, var(--dbw-accent) 55%, transparent);\n}\n.dbw-waiting-copy { min-width: 0; }\n.dbw-waiting-copy h3 { margin-top: 5px; font-size: 19px; line-height: 1.4; font-weight: 650; letter-spacing: -0.01em; }\n.dbw-waiting-copy > p { margin-top: 7px; color: var(--dbw-text-2); font-size: 13px; line-height: 1.65; max-width: 500px; }\n.dbw-waiting-steps { list-style: none; padding: 0 !important; display: flex; flex-direction: column; gap: 6px; margin: 13px 0 0 !important; }\n.dbw-waiting-steps li { display: flex; align-items: center; gap: 8px; color: var(--dbw-text-2); font-size: 12.5px; line-height: 1.5; }\n.dbw-waiting-steps li span {\n  flex: none;\n  display: inline-grid;\n  place-items: center;\n  width: 19px;\n  height: 19px;\n  border-radius: 50%;\n  background: var(--dbw-surface-2);\n  color: var(--dbw-text-2);\n  font-size: 10px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n}\n.dbw-waiting-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; }\n.dbw-waiting-hint { color: var(--dbw-text-3); font-size: 11.5px; }\n\n/* Account card */\n.dbw-account-card {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  padding: 15px 18px;\n}\n.dbw-account-main { display: flex; align-items: center; gap: 12px; min-width: 0; }\n.dbw-avatar {\n  flex: none;\n  display: grid;\n  place-items: center;\n  width: 42px;\n  height: 42px;\n  border-radius: 50%;\n  background: linear-gradient(145deg, #3b78ff, #2558da);\n  color: #ffffff;\n  font-size: 17px;\n  font-weight: 650;\n  box-shadow: 0 5px 12px -6px rgba(47, 107, 255, 0.55);\n}\n.dbw-account-text { min-width: 0; }\n.dbw-account-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }\n.dbw-account-name { font-size: 15px; font-weight: 620; line-height: 1.35; overflow-wrap: anywhere; }\n.dbw-account-meta { margin-top: 2px; color: var(--dbw-text-3); font-size: 11.5px; line-height: 1.5; overflow-wrap: anywhere; }\n.dbw-account-actions { flex: none; display: flex; align-items: center; gap: 5px; }\n.dbw-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }\n.dbw-confirm > span { color: var(--dbw-warn); font-size: 11.5px; margin-right: 2px; }\n\n/* Quota */\n.dbw-quota-list { display: flex; flex-direction: column; }\n.dbw-quota-row { padding: 13px 0; border-top: 1px solid var(--dbw-border); }\n.dbw-quota-row:first-child { border-top: 0; padding-top: 2px; }\n.dbw-quota-row:last-child { padding-bottom: 0; }\n.dbw-quota-row-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }\n.dbw-quota-name { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-width: 0; font-size: 13px; font-weight: 560; line-height: 1.5; }\n.dbw-quota-display { flex: none; color: var(--dbw-text); font-size: 12.5px; font-weight: 560; line-height: 1.5; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }\n.dbw-progress {\n  position: relative;\n  height: 6px;\n  margin-top: 9px;\n  border-radius: 99px;\n  background: var(--dbw-surface-2);\n  overflow: hidden;\n}\n.dbw-progress-fill {\n  display: block;\n  height: 100%;\n  min-width: 2px;\n  border-radius: inherit;\n  background: linear-gradient(90deg, #3b78ff, #5b8cff);\n  transition: width 420ms cubic-bezier(0.22, 0.61, 0.36, 1);\n}\n.dbw-progress-fill[data-high="true"] { background: linear-gradient(90deg, #f0a020, #f4b740); }\n.dbw-quota-foot {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px 12px;\n  margin-top: 6px;\n  color: var(--dbw-text-2);\n  opacity: 0.86;\n  font-size: 11.5px;\n  line-height: 1.5;\n}\n.dbw-quota-reset { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }\n.dbw-quota-row--checkin {\n  padding: 11px 12px;\n  border: 1px solid var(--dbw-border);\n  border-radius: 10px;\n  background: color-mix(in srgb, var(--dbw-base) 48%, var(--dbw-surface));\n  margin-top: 10px;\n}\n.dbw-quota-row--checkin + .dbw-quota-row { margin-top: 2px; }\n.dbw-quota-row--checkin .dbw-quota-name { gap: 6px; color: var(--dbw-text-2); font-weight: 550; }\n.dbw-quota-row--checkin .dbw-quota-name svg { color: var(--dbw-warn); }\n.dbw-checkin-pill {\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  min-height: 22px;\n  padding: 1px 8px;\n  border-radius: 6px;\n  background: color-mix(in srgb, var(--dbw-accent) 9%, transparent);\n  color: var(--dbw-accent);\n  font-size: 11px;\n  font-weight: 550;\n  line-height: 1.4;\n  text-align: right;\n}\n.dbw-quota-note { margin-top: 5px !important; color: var(--dbw-text-3); font-size: 11.5px; line-height: 1.5; }\n\n/* Quick models */\n.dbw-quick-models { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }\n.dbw-quick-model {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  min-width: 0;\n  padding: 10px 11px;\n  border: 1px solid var(--dbw-border);\n  border-radius: 10px;\n  background: color-mix(in srgb, var(--dbw-base) 42%, var(--dbw-surface));\n}\n.dbw-quick-model > div { min-width: 0; display: flex; flex-direction: column; gap: 1px; }\n.dbw-quick-model strong { font-size: 12.5px; font-weight: 570; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.dbw-quick-model > div span { color: var(--dbw-text-3); font-size: 10.5px; line-height: 1.45; white-space: nowrap; }\n.dbw-quick-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 11px; color: var(--dbw-text-3); font-size: 11.5px; }\n\n/* Models tab */\n.dbw-banner {\n  display: flex;\n  align-items: flex-start;\n  gap: 9px;\n  padding: 10px 12px;\n  border: 1px solid color-mix(in srgb, var(--dbw-accent) 20%, var(--dbw-border));\n  border-radius: 11px;\n  background: color-mix(in srgb, var(--dbw-accent) 5%, var(--dbw-surface));\n  color: var(--dbw-text-2);\n  font-size: 12.5px;\n  line-height: 1.55;\n  margin-bottom: 12px;\n}\n.dbw-banner > svg { flex: none; margin-top: 2px; color: var(--dbw-accent); }\n.dbw-banner > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }\n.dbw-title-with-meta { display: flex; align-items: center; gap: 8px; }\n.dbw-models-card { padding-bottom: 0; overflow: hidden; }\n.dbw-models-toolbar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  margin: 2px 0 12px;\n}\n.dbw-search {\n  position: relative;\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  width: min(300px, 100%);\n  height: 34px;\n  padding: 0 10px;\n  border: 1px solid var(--dbw-border-2);\n  border-radius: 9px;\n  background: var(--dbw-surface);\n  color: var(--dbw-text-3);\n  transition: border-color 140ms ease, box-shadow 140ms ease;\n}\n.dbw-search:focus-within { border-color: var(--dbw-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dbw-accent) 12%, transparent); }\n.dbw-search input {\n  flex: 1;\n  min-width: 0;\n  height: 100%;\n  padding: 0;\n  border: 0;\n  outline: none;\n  background: transparent;\n  color: var(--dbw-text);\n  font-size: 12.5px;\n  line-height: 1.4;\n}\n.dbw-search input::placeholder { color: var(--dbw-text-3); }\n.dbw-search input::-webkit-search-cancel-button { display: none; }\n.dbw-search-clear {\n  flex: none;\n  display: grid;\n  place-items: center;\n  width: 19px;\n  height: 19px;\n  padding: 0;\n  border: 0;\n  border-radius: 50%;\n  background: var(--dbw-surface-2);\n  color: var(--dbw-text-2);\n  cursor: pointer;\n}\n.dbw-models-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; color: var(--dbw-text-2); font-size: 11.5px; }\n.dbw-models-summary strong { color: var(--dbw-text); font-weight: 620; font-variant-numeric: tabular-nums; }\n.dbw-model-list { margin: 0 -20px; border-top: 1px solid var(--dbw-border); }\n.dbw-model-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 18px;\n  padding: 12px 20px;\n  border-bottom: 1px solid var(--dbw-border);\n  transition: background 140ms ease, opacity 140ms ease;\n}\n.dbw-model-row:hover { background: color-mix(in srgb, var(--dbw-text) 2.4%, transparent); }\n.dbw-model-row[data-hidden="true"] { opacity: 0.56; }\n.dbw-model-info { min-width: 0; }\n.dbw-model-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }\n.dbw-model-name { color: var(--dbw-text); font-size: 13.5px; font-weight: 580; line-height: 1.45; overflow-wrap: anywhere; }\n.dbw-model-default { color: var(--dbw-text-3); font-size: 10.5px; line-height: 1.4; white-space: nowrap; }\n.dbw-model-id { margin-top: 1px; color: var(--dbw-text-3); font-size: 11px; line-height: 1.45; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }\n.dbw-model-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; margin-top: 5px; }\n.dbw-meta-item { color: var(--dbw-text-2); font-size: 11px; line-height: 1.4; white-space: nowrap; }\n.dbw-level-list { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }\n.dbw-level-list .dbw-chip { height: 19px; padding: 0 5px; font-size: 10px; border-radius: 5px; }\n.dbw-model-toggle { flex: none; display: flex; align-items: center; gap: 8px; }\n.dbw-toggle-label { color: var(--dbw-text-3); font-size: 11px; min-width: 34px; text-align: right; }\n.dbw-switch {\n  position: relative;\n  flex: none;\n  width: 36px;\n  height: 21px;\n  padding: 0;\n  border: 0;\n  border-radius: 99px;\n  background: color-mix(in srgb, var(--dbw-text-3) 42%, var(--dbw-surface-2));\n  cursor: pointer;\n  transition: background 160ms ease;\n}\n.dbw-switch[aria-checked="true"] { background: var(--dbw-accent); }\n.dbw-switch:disabled { opacity: 0.5; cursor: default; }\n.dbw-switch-knob {\n  position: absolute;\n  left: 2px;\n  top: 2px;\n  width: 17px;\n  height: 17px;\n  border-radius: 50%;\n  background: #ffffff;\n  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);\n  transition: transform 170ms cubic-bezier(0.22, 0.61, 0.36, 1);\n}\n.dbw-switch[aria-checked="true"] .dbw-switch-knob { transform: translateX(15px); }\n.dbw-models-footer {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px 12px;\n  margin: 0 -20px;\n  padding: 10px 20px;\n  border-top: 1px solid var(--dbw-border);\n  background: color-mix(in srgb, var(--dbw-base) 42%, var(--dbw-surface));\n  color: var(--dbw-text-3);\n  font-size: 11.5px;\n  line-height: 1.5;\n}\n.dbw-models-footer > span { display: inline-flex; align-items: center; gap: 5px; }\n.dbw-models-footer > span svg { color: var(--dbw-accent); }\n.dbw-models-card > .dbw-alert { margin: 0 0 12px; }\n.dbw-limit-btn {\n  display: inline-flex;\n  align-items: center;\n  height: 20px;\n  padding: 0 7px;\n  border: 1px solid color-mix(in srgb, var(--dbw-accent) 26%, var(--dbw-border));\n  border-radius: 6px;\n  background: transparent;\n  color: var(--dbw-accent);\n  font-size: 10.5px;\n  font-weight: 550;\n  line-height: 1;\n  white-space: nowrap;\n  cursor: pointer;\n  transition: background 140ms ease, border-color 140ms ease;\n}\n.dbw-limit-btn:hover { background: var(--dbw-accent-soft); border-color: color-mix(in srgb, var(--dbw-accent) 44%, var(--dbw-border)); }\n.dbw-limit-btn[aria-expanded="true"] { background: var(--dbw-accent-soft); border-color: color-mix(in srgb, var(--dbw-accent) 44%, var(--dbw-border)); }\n\n.dbw-limits-editor {\n  padding: 14px 20px 16px;\n  border-bottom: 1px solid var(--dbw-border);\n  background: color-mix(in srgb, var(--dbw-accent) 4%, var(--dbw-base));\n  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--dbw-accent) 55%, transparent);\n}\n.dbw-limits-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }\n.dbw-limits-head strong { font-size: 12.5px; font-weight: 600; line-height: 1.45; }\n.dbw-limits-head span { color: var(--dbw-text-2); font-size: 11.5px; line-height: 1.55; }\n.dbw-limits-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }\n.dbw-limit-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }\n.dbw-limit-label { color: var(--dbw-text); font-size: 11.5px; font-weight: 550; line-height: 1.45; }\n.dbw-input-affix {\n  display: flex;\n  align-items: center;\n  border: 1px solid var(--dbw-border-2);\n  border-radius: 8px;\n  background: var(--dbw-surface);\n  overflow: hidden;\n  transition: border-color 140ms ease, box-shadow 140ms ease;\n}\n.dbw-input-affix:focus-within { border-color: var(--dbw-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dbw-accent) 12%, transparent); }\n.dbw-input-affix input {\n  flex: 1;\n  min-width: 0;\n  height: 32px;\n  padding: 0 9px;\n  border: 0;\n  outline: none;\n  background: transparent;\n  color: var(--dbw-text);\n  font-size: 12.5px;\n  line-height: 1.4;\n  font-variant-numeric: tabular-nums;\n}\n.dbw-input-affix input:disabled { opacity: 0.6; }\n.dbw-input-affix em { flex: none; padding-right: 9px; color: var(--dbw-text-2); opacity: 0.86; font-style: normal; font-size: 10.5px; white-space: nowrap; }\n.dbw-limit-field small { color: var(--dbw-text-2); opacity: 0.84; font-size: 10.5px; line-height: 1.5; }\n.dbw-limits-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }\n.dbw-reset-link { margin-left: auto; }\n\n.dbw-models-locked {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-align: center;\n  padding: 32px 26px 26px;\n  margin-bottom: 0;\n  background:\n    radial-gradient(420px 220px at 50% 0%, color-mix(in srgb, var(--dbw-accent) 7%, transparent), transparent 72%),\n    var(--dbw-surface);\n}\n.dbw-models-locked-art {\n  display: grid;\n  place-items: center;\n  width: 68px;\n  height: 68px;\n  margin-bottom: 14px;\n  border: 1px solid color-mix(in srgb, var(--dbw-accent) 22%, var(--dbw-border));\n  border-radius: 19px;\n  background: var(--dbw-accent-soft);\n}\n.dbw-models-locked-art .dbw-brand-mark { width: 42px; height: 42px; }\n.dbw-models-locked h3 { font-size: 17px; font-weight: 650; line-height: 1.4; letter-spacing: -0.012em; }\n.dbw-models-locked > p { max-width: 470px; margin-top: 8px !important; color: var(--dbw-text-2); font-size: 12.8px; line-height: 1.68; }\n.dbw-models-locked .dbw-hero-actions { justify-content: center; margin-top: 16px; }\n.dbw-models-locked-hint { color: var(--dbw-text-2); font-size: 11.5px; line-height: 1.55; }\n.dbw-models-locked > p.dbw-models-locked-note {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  max-width: none;\n  margin-top: 17px !important;\n  padding-top: 12px;\n  border-top: 1px solid var(--dbw-border);\n  color: var(--dbw-text-2);\n  opacity: 0.84;\n  font-size: 11px;\n  line-height: 1.5;\n}\n\n/* Empty, error, skeleton */\n.dbw-empty {\n  display: flex;\n  align-items: flex-start;\n  gap: 10px;\n  padding: 16px 2px 6px;\n  color: var(--dbw-text-2);\n}\n.dbw-empty > svg { flex: none; margin-top: 2px; color: var(--dbw-text-3); }\n.dbw-empty strong { display: block; color: var(--dbw-text); font-size: 13px; font-weight: 580; line-height: 1.5; }\n.dbw-empty p { margin-top: 2px !important; font-size: 12px; line-height: 1.6; max-width: 560px; }\n.dbw-empty .dbw-link-btn { align-self: auto; padding-left: 0; margin-top: 4px; }\n.dbw-empty--compact { padding: 4px 0 2px; }\n.dbw-fatal { display: flex; align-items: center; gap: 12px; }\n.dbw-fatal > svg { flex: none; color: var(--dbw-err); }\n.dbw-fatal > div { flex: 1; min-width: 0; }\n.dbw-fatal h3 { font-size: 14px; font-weight: 600; }\n.dbw-fatal p { margin-top: 3px !important; color: var(--dbw-text-2); font-size: 12.5px; overflow-wrap: anywhere; }\n.dbw-skeleton-list { display: flex; flex-direction: column; gap: 12px; padding: 6px 0; }\n.dbw-skeleton-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; }\n.dbw-skeleton-row > div { flex: 1; display: flex; flex-direction: column; gap: 6px; }\n.dbw-skeleton {\n  display: block;\n  border-radius: 7px;\n  background: linear-gradient(90deg, var(--dbw-surface-2) 20%, color-mix(in srgb, var(--dbw-text) 7%, var(--dbw-surface-2)) 40%, var(--dbw-surface-2) 60%);\n  background-size: 240% 100%;\n  animation: dbw-shimmer 1.7s linear infinite;\n}\n.dbw-skeleton--line { width: 44%; height: 13px; }\n.dbw-skeleton--sub { width: 28%; height: 10px; }\n.dbw-skeleton--short { width: 82px; height: 12px; }\n.dbw-skeleton--switch { width: 36px; height: 21px; border-radius: 99px; }\n.dbw-skeleton--qr { width: 164px; height: 164px; border-radius: 16px; margin: 14px auto; }\n.dbw-skeleton--eyebrow { width: 120px; height: 10px; margin-bottom: 12px; }\n.dbw-skeleton--title { width: 76%; height: 22px; margin-bottom: 12px; }\n.dbw-skeleton--text { width: 96%; height: 13px; margin-bottom: 8px; }\n.dbw-skeleton--text-short { width: 62%; }\n.dbw-skeleton-buttons { display: flex; gap: 8px; margin-top: 18px; }\n.dbw-skeleton--button { width: 138px; height: 40px; border-radius: 10px; }\n.dbw-skeleton--button-short { width: 112px; height: 40px; border-radius: 10px; }\n.dbw-hero--loading { grid-template-columns: 220px minmax(0, 1fr); }\n\n/* About */\n.dbw-about-card { padding: 22px 22px 16px; }\n.dbw-about-intro { display: flex; align-items: flex-start; gap: 13px; padding-bottom: 18px; border-bottom: 1px solid var(--dbw-border); }\n.dbw-about-intro > div { min-width: 0; }\n.dbw-about-intro h3 { font-size: 15px; font-weight: 620; line-height: 1.45; }\n.dbw-about-intro p { margin-top: 4px !important; color: var(--dbw-text-2); font-size: 12.5px; line-height: 1.65; max-width: 650px; }\n.dbw-about-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 26px; padding: 18px 0 4px; }\n.dbw-about-heading { display: flex; align-items: center; gap: 6px; margin-bottom: 11px !important; color: var(--dbw-text); font-size: 12.5px; font-weight: 620; line-height: 1.4; }\n.dbw-about-heading svg { color: var(--dbw-text-2); }\n.dbw-feature-list { list-style: none; padding: 0 !important; display: flex; flex-direction: column; gap: 12px; }\n.dbw-feature-list li { display: flex; align-items: flex-start; gap: 9px; }\n.dbw-feature-check {\n  flex: none;\n  display: grid;\n  place-items: center;\n  width: 19px;\n  height: 19px;\n  margin-top: 1px;\n  border-radius: 6px;\n  background: color-mix(in srgb, var(--dbw-ok) 12%, transparent);\n  color: var(--dbw-ok);\n}\n.dbw-feature-list strong { display: block; font-size: 12.5px; font-weight: 580; line-height: 1.45; }\n.dbw-feature-list p { margin-top: 2px !important; color: var(--dbw-text-2); font-size: 12px; line-height: 1.6; }\n.dbw-privacy-list { list-style: none; padding: 0 !important; display: flex; flex-direction: column; gap: 9px; }\n.dbw-privacy-list li { position: relative; padding-left: 13px; color: var(--dbw-text-2); font-size: 12px; line-height: 1.62; }\n.dbw-privacy-list li::before { content: ""; position: absolute; left: 1px; top: 7px; width: 4px; height: 4px; border-radius: 50%; background: var(--dbw-accent); opacity: 0.75; }\n.dbw-about-tips { margin-top: 16px; padding-top: 15px; border-top: 1px solid var(--dbw-border); }\n.dbw-about-tips ul { padding-left: 17px !important; display: flex; flex-direction: column; gap: 5px; color: var(--dbw-text-2); font-size: 12px; line-height: 1.62; }\n.dbw-about-tips li::marker { color: var(--dbw-text-3); }\n.dbw-about-project { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px -22px 0; padding: 12px 22px; border-top: 1px solid var(--dbw-border); background: color-mix(in srgb, var(--dbw-base) 45%, var(--dbw-surface)); }\n.dbw-about-project > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }\n.dbw-about-project strong { font-size: 12px; font-weight: 580; }\n.dbw-about-project span { color: var(--dbw-text-3); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }\n.dbw-version-line { text-align: center; color: var(--dbw-text-3); font-size: 11px; line-height: 1.55; margin-top: 10px !important; }\n.dbw-version-line code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; padding: 1px 4px; border-radius: 4px; background: var(--dbw-surface-2); }\n\n.dbw-summary { display: flex; align-items: center; gap: 8px; padding: 2px 0; color: var(--dbw-text-2); font-size: 12.5px; line-height: 1.55; }\n.dbw-summary .dbw-brand-mark { border-radius: 6px; }\n.dbw-spin { animation: dbw-spin 900ms linear infinite; }\n\n/* Local ACP / Doubao CLI */\n.dbw-acp-card { padding: 15px 18px; }\n.dbw-acp-head { display: flex; align-items: flex-start; gap: 11px; }\n.dbw-acp-icon {\n  flex: none;\n  display: grid;\n  place-items: center;\n  width: 34px;\n  height: 34px;\n  border: 1px solid var(--dbw-border);\n  border-radius: 10px;\n  background: var(--dbw-surface-2);\n  color: var(--dbw-text-2);\n}\n.dbw-acp-card[data-state="ready"] .dbw-acp-icon {\n  border-color: color-mix(in srgb, var(--dbw-accent) 24%, var(--dbw-border));\n  background: var(--dbw-accent-soft);\n  color: var(--dbw-accent);\n}\n.dbw-acp-title { flex: 1; min-width: 0; }\n.dbw-acp-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }\n.dbw-acp-title-row h3 { font-size: 13.5px; font-weight: 600; line-height: 1.45; }\n.dbw-acp-title p { margin-top: 3px !important; color: var(--dbw-text-2); font-size: 12px; line-height: 1.6; }\n.dbw-acp-head > .dbw-btn { flex: none; }\n.dbw-acp-commands {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 8px;\n  margin-top: 10px;\n  padding: 8px 10px;\n  border: 1px solid var(--dbw-border);\n  border-radius: 8px;\n  background: color-mix(in srgb, var(--dbw-base) 45%, var(--dbw-surface));\n  color: var(--dbw-text-2);\n  font-size: 11.5px;\n  line-height: 1.5;\n}\n.dbw-acp-commands code {\n  padding: 2px 6px;\n  border-radius: 5px;\n  background: var(--dbw-surface-2);\n  color: var(--dbw-text);\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n  font-size: 11px;\n  white-space: nowrap;\n}\n.dbw-acp-error { margin-top: 8px !important; color: var(--dbw-err); font-size: 11.5px; line-height: 1.55; overflow-wrap: anywhere; }\n.dbw-acp-note {\n  display: flex;\n  align-items: flex-start;\n  gap: 5px;\n  margin-top: 10px !important;\n  color: var(--dbw-text-2);\n  opacity: 0.82;\n  font-size: 11px;\n  line-height: 1.55;\n  overflow-wrap: anywhere;\n}\n.dbw-acp-note svg { flex: none; margin-top: 2px; }\n\n@keyframes dbw-spin { to { transform: rotate(360deg); } }\n@keyframes dbw-shimmer { 0% { background-position: 120% 0; } 100% { background-position: -120% 0; } }\n@keyframes dbw-scan { 0%, 8% { transform: translateY(0); opacity: 0; } 16% { opacity: 0.9; } 52% { opacity: 0.9; } 60%, 100% { transform: translateY(120px); opacity: 0; } }\n@keyframes dbw-ripple { 0% { width: 68px; height: 68px; opacity: 0.62; } 100% { width: 150px; height: 150px; opacity: 0; } }\n@keyframes dbw-pulse-dot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.82); } }\n\n@media (max-width: 720px) {\n  .dbw-root { padding-bottom: 24px; }\n  .dbw-header { gap: 10px; padding-bottom: 14px; }\n  .dbw-brand-text h2 { font-size: 19px; }\n  .dbw-hero { grid-template-columns: 1fr; gap: 16px; padding: 20px 18px; }\n  .dbw-qr-wrap { width: 192px; height: 192px; }\n  .dbw-qr-box { width: 164px; height: 164px; }\n  .dbw-hero-art { padding-top: 2px; }\n  .dbw-hero-copy h3 { font-size: 19px; }\n  .dbw-hero-desc { max-width: none; }\n  .dbw-hero-trust { margin-top: 13px; padding-top: 11px; }\n  .dbw-steps { grid-template-columns: 1fr; gap: 12px; padding: 0 2px 2px !important; }\n  .dbw-other { align-items: flex-start; flex-direction: column; gap: 10px; }\n  .dbw-other-actions { justify-content: flex-start; }\n  .dbw-waiting { flex-direction: column; align-items: flex-start; gap: 12px; padding: 21px 18px 22px; }\n  .dbw-waiting-visual { width: 100px; height: 100px; align-self: center; }\n  .dbw-waiting-copy h3 { font-size: 18px; }\n  .dbw-account-card { align-items: flex-start; flex-direction: column; gap: 11px; }\n  .dbw-account-actions { width: 100%; }\n  .dbw-confirm { justify-content: flex-start; }\n  .dbw-quick-models { grid-template-columns: 1fr; }\n  .dbw-card { padding: 15px 15px; }\n  .dbw-card-head { flex-wrap: wrap; gap: 8px 12px; }\n  .dbw-card-head--models { flex-direction: column; align-items: stretch; }\n  .dbw-model-list { margin: 0 -15px; }\n  .dbw-model-row { padding: 11px 15px; gap: 12px; }\n  .dbw-model-toggle { gap: 6px; }\n  .dbw-toggle-label { display: none; }\n  .dbw-models-footer { margin: 0 -15px; padding: 10px 15px; }\n  .dbw-limits-editor { padding: 13px 15px 15px; }\n  .dbw-limits-grid { grid-template-columns: 1fr; }\n  .dbw-reset-link { margin-left: 0; }\n  .dbw-models-locked { padding: 26px 18px 22px; align-items: stretch; text-align: left; }\n  .dbw-models-locked-art { align-self: flex-start; }\n  .dbw-models-locked .dbw-hero-actions { justify-content: flex-start; }\n  .dbw-models-locked > p.dbw-models-locked-note { align-self: flex-start; }\n  .dbw-acp-head { flex-wrap: wrap; }\n  .dbw-acp-head > .dbw-btn { margin-left: 45px; }\n  .dbw-about-card { padding: 18px 16px 14px; }\n  .dbw-about-grid { grid-template-columns: 1fr; gap: 20px; }\n  .dbw-about-project { margin: 14px -16px 0; padding: 11px 16px; }\n  .dbw-hero--loading { grid-template-columns: 1fr; }\n  .dbw-skeleton--qr { margin: 0 auto 4px; }\n  .dbw-quota-row-head { align-items: flex-start; flex-direction: column; gap: 2px; }\n  .dbw-quota-display { text-align: left; }\n  .dbw-quota-row--checkin { align-items: flex-start; }\n  .dbw-quota-row--checkin .dbw-quota-row-head { flex-direction: row; align-items: baseline; }\n  .dbw-quota-row--checkin .dbw-checkin-pill { flex: none; max-width: 60%; text-align: right; }\n  .dbw-fatal { align-items: flex-start; flex-wrap: wrap; }\n  .dbw-fatal > div { flex-basis: calc(100% - 42px); }\n}\n\n@media (max-width: 430px) {\n  .dbw-header { flex-direction: column; align-items: flex-start; gap: 9px; }\n  .dbw-header--embedded { flex-direction: row; align-items: center; }\n  .dbw-brand { gap: 10px; }\n  .dbw-logo { width: 42px; height: 42px; border-radius: 12px; }\n  .dbw-logo .dbw-brand-mark { width: 31px; height: 31px; }\n  .dbw-tabs { gap: 20px; }\n  .dbw-card-actions { flex-wrap: wrap; }\n  .dbw-models-summary { font-size: 11px; }\n  .dbw-model-row { align-items: flex-start; }\n  .dbw-model-meta { gap: 4px 7px; }\n  .dbw-other-actions { width: 100%; }\n  .dbw-other-actions .dbw-btn { flex: 1 1 auto; }\n  .dbw-waiting-actions { align-items: flex-start; flex-direction: column; gap: 8px; }\n  .dbw-about-project { align-items: flex-start; flex-direction: column; gap: 8px; }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .dbw-root *, .dbw-root *::before, .dbw-root *::after {\n    animation-duration: 0.001ms !important;\n    animation-iteration-count: 1 !important;\n    transition-duration: 0.001ms !important;\n  }\n  .dbw-qr-scanline { display: none; }\n}\n';
+
+// src/client.jsx
+var NS = "dsh-doubao-work";
+var API = "/api/dsh-doubao-work";
+var GITHUB_URL = "https://github.com/miaocell/magpie-doubao-work-auth";
+var ACTIVE_PHASES = /* @__PURE__ */ new Set(["starting", "waiting", "verifying", "saving"]);
+var EFFORT_NAMES = { low: "\u4F4E", medium: "\u4E2D", high: "\u9AD8", xhigh: "\u8D85\u9AD8", max: "\u6700\u9AD8", auto: "\u81EA\u52A8" };
+var TAB_KEYS = ["overview", "models", "about"];
+var TAB_LABELS = { overview: "\u6982\u89C8", models: "\u6A21\u578B", about: "\u5173\u4E8E" };
+var QR_CELLS = (() => {
+  const size = 25;
+  const cells = [];
+  const inFinder = (x, y) => x < 8 && y < 8 || x >= 17 && y < 8 || x < 8 && y >= 17;
+  let seed = 20261218;
+  const rand = () => {
+    seed = seed * 1664525 + 1013904223 >>> 0;
+    return seed / 4294967296;
+  };
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      if (inFinder(x, y)) continue;
+      if (x === 12 || y === 12) {
+        if ((x + y) % 2 === 0) cells.push([x, y]);
+        continue;
+      }
+      if (rand() > 0.5) cells.push([x, y]);
+    }
+  }
+  return cells;
+})();
+function errorText(error, fallback = "\u64CD\u4F5C\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002") {
+  const text = String(error?.message || error || fallback).trim();
+  return text.length > 420 ? `${text.slice(0, 420)}\u2026` : text;
+}
+async function api(path, { method = "GET", body } = {}) {
+  let response;
+  try {
+    response = await fetch(`${API}${path}`, {
+      method,
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: method === "POST" ? { "Content-Type": "application/json" } : void 0,
+      body: method === "POST" ? JSON.stringify(body ?? {}) : void 0
+    });
+  } catch (error) {
+    throw new Error(`\u65E0\u6CD5\u8FDE\u63A5 DeepSeek Harness \u4E3B\u8FDB\u7A0B\uFF1A${errorText(error, "\u7F51\u7EDC\u9519\u8BEF")}`);
+  }
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error(`\u63A5\u53E3\u8FD4\u56DE\u4E86\u65E0\u6CD5\u8BC6\u522B\u7684\u5185\u5BB9\uFF08HTTP ${response.status}\uFF09\u3002`);
+  }
+  if (!response.ok) throw new Error(data?.error || `\u8BF7\u6C42\u5931\u8D25\uFF08HTTP ${response.status}\uFF09\u3002`);
+  return data;
+}
+function fmtClock(at) {
+  if (!at) return "";
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+function fmtDateTime(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = /* @__PURE__ */ new Date();
+  const time = date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+  if (date.toDateString() === now.toDateString()) return `\u4ECA\u5929 ${time}`;
+  const sameYear = date.getFullYear() === now.getFullYear();
+  return `${sameYear ? "" : `${date.getFullYear()}\u5E74`}${date.getMonth() + 1}\u6708${date.getDate()}\u65E5 ${time}`;
+}
+function fmtSaved(at) {
+  if (!at) return "";
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getMonth() + 1}\u6708${date.getDate()}\u65E5 ${fmtClock(at)}`;
+}
+function fmtContext(n) {
+  if (!Number.isFinite(Number(n))) return "";
+  const value = Number(n);
+  if (value >= 1e6) return `${value % 1e6 === 0 ? value / 1e6 : (value / 1e6).toFixed(1)}M`;
+  return `${Math.round(value / 1e3)}K`;
+}
+function sourceLabel(source) {
+  if (source === "live") return "\u5B9E\u65F6\u76EE\u5F55";
+  if (source === "unavailable") return "\u8BFB\u53D6\u5931\u8D25";
+  if (source === "none") return "\u672A\u767B\u5F55";
+  return "";
+}
+function Svg({ children, size = 16, className, ...rest }) {
+  return /* @__PURE__ */ import_react.default.createElement(
+    "svg",
+    {
+      width: size,
+      height: size,
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "1.7",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": "true",
+      className,
+      ...rest
+    },
+    children
+  );
+}
+function BrandMark({ size = 34 }) {
+  return /* @__PURE__ */ import_react.default.createElement("svg", { width: size, height: size, viewBox: "0 0 64 64", role: "img", "aria-label": "\u8C46\u5305\u5DE5\u4F5C", className: "dbw-brand-mark" }, /* @__PURE__ */ import_react.default.createElement("rect", { width: "64", height: "64", rx: "15", fill: "#2f6bff" }), /* @__PURE__ */ import_react.default.createElement("rect", { x: "0.75", y: "0.75", width: "62.5", height: "62.5", rx: "14.25", fill: "none", stroke: "#fff", strokeOpacity: "0.2", strokeWidth: "1.5" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "M18 18.5h26c3.9 0 7 3.1 7 7v14c0 3.9-3.1 7-7 7H30l-11 8V46.1c-2.9-.8-5-3.5-5-6.6V25.5c0-3.9 1.9-7 4-7Z", fill: "#fff", fillOpacity: "0.96" }), /* @__PURE__ */ import_react.default.createElement("circle", { cx: "25", cy: "31", r: "2.7", fill: "#2f6bff" }), /* @__PURE__ */ import_react.default.createElement("circle", { cx: "38", cy: "31", r: "2.7", fill: "#2f6bff" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "M27 38.5c2.2 2.3 10 2.3 12.2 0", fill: "none", stroke: "#2f6bff", strokeWidth: "2.3", strokeLinecap: "round" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "M48.5 10.2c.7 3.5 2 4.8 5.5 5.5-3.5.7-4.8 2-5.5 5.5-.7-3.5-2-4.8-5.5-5.5 3.5-.7 4.8-2 5.5-5.5Z", fill: "#dce8ff" }));
+}
+function QrIcon({ size = 18 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("rect", { x: "3", y: "3", width: "7", height: "7", rx: "1.2" }), /* @__PURE__ */ import_react.default.createElement("rect", { x: "14", y: "3", width: "7", height: "7", rx: "1.2" }), /* @__PURE__ */ import_react.default.createElement("rect", { x: "3", y: "14", width: "7", height: "7", rx: "1.2" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "M14 14h3v3h-3zm4 4h3v3h-3zm3-4h.01M14 21h.01M21 17h.01M21 21h.01" }));
+}
+function ShieldIcon({ size = 16 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M12 3 4.5 6v5.4c0 4.4 3 8.3 7.5 9.6 4.5-1.3 7.5-5.2 7.5-9.6V6L12 3Z" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "m8.8 12 2.1 2.1 4.3-4.4" }));
+}
+function RefreshIcon({ size = 15, className }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size, className }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7" }));
+}
+function SearchIcon({ size = 15 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("circle", { cx: "10.8", cy: "10.8", r: "6.8" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "m16 16 4.5 4.5" }));
+}
+function SearchOffIcon({ size = 18 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("circle", { cx: "10.8", cy: "10.8", r: "6.8" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "m16 16 4.5 4.5M8.5 8.3l4.5 4.5m0-4.5-4.5 4.5" }));
+}
+function CheckIcon({ size = 15 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("path", { d: "m4.5 12.5 4.6 4.5L19.5 6.8" }));
+}
+function CloseIcon({ size = 14 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("path", { d: "m6 6 12 12M18 6 6 18" }));
+}
+function ExternalIcon({ size = 14 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M14 4h6v6M20 4 10.5 13.5" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10" }));
+}
+function ArrowRightIcon({ size = 15 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M4.5 12h14m-5.5-5.5L18.5 12 13 17.5" }));
+}
+function BrowserIcon({ size = 18 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("rect", { x: "3", y: "4", width: "18", height: "16", rx: "2.4" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "M3 9h18M6.4 6.5h.01M9.2 6.5h.01" }));
+}
+function InfoIcon({ size = 15 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("circle", { cx: "12", cy: "12", r: "9" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "M12 11v5.5M12 7.6h.01" }));
+}
+function KeyIcon({ size = 16 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("circle", { cx: "8", cy: "15", r: "4" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "m11 12 9-9m-3 3 3 3m-6 0 2.5 2.5" }));
+}
+function ClockIcon({ size = 14 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("circle", { cx: "12", cy: "12", r: "8.5" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "M12 7.5V12l3 2" }));
+}
+function SparkIcon({ size = 15 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M12 3.5c.8 4.6 2.9 6.7 7.5 7.5-4.6.8-6.7 2.9-7.5 7.5-.8-4.6-2.9-6.7-7.5-7.5 4.6-.8 6.7-2.9 7.5-7.5ZM19 16.5c.3 1.6 1 2.3 2.6 2.6-1.6.3-2.3 1-2.6 2.6-.3-1.6-1-2.3-2.6-2.6 1.6-.3 2.3-1 2.6-2.6Z" }));
+}
+function SunIcon({ size = 15 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("circle", { cx: "12", cy: "12", r: "3.6" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "M12 2.8v2.1M12 19.1v2.1M4.9 4.9 6.4 6.4m11.2 11.2 1.5 1.5M2.8 12h2.1m14.2 0h2.1M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5" }));
+}
+function TerminalIcon({ size = 16 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("rect", { x: "3", y: "4", width: "18", height: "16", rx: "2.6" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "m7 9 3 3-3 3M12.5 15H17" }));
+}
+function Spinner({ size = 15 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size, className: "dbw-spin" }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M12 3a9 9 0 1 0 9 9" }));
+}
+function StatusChip({ status }) {
+  const phase = status?.login?.phase;
+  let label = "\u672A\u767B\u5F55";
+  let state = "idle";
+  if (!status) label = "\u8FDE\u63A5\u4E2D\u2026";
+  else if (ACTIVE_PHASES.has(phase)) {
+    state = "wait";
+    label = phase === "starting" ? "\u6B63\u5728\u6253\u5F00\u767B\u5F55\u7A97\u53E3\u2026" : phase === "waiting" ? "\u7B49\u5F85\u626B\u7801\u767B\u5F55\u2026" : "\u6B63\u5728\u9A8C\u8BC1\u767B\u5F55\u2026";
+  } else if (status.loggedIn) {
+    state = "ok";
+    label = "\u5DF2\u8FDE\u63A5";
+  } else if ((status.acp?.count ?? 0) > 0) {
+    state = "ok";
+    label = "\u672C\u673A CLI \u53EF\u7528";
+  }
+  return /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-status-chip", "data-state": state }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-status-dot" }), /* @__PURE__ */ import_react.default.createElement("span", null, label));
+}
+function Switch({ checked, disabled, label, onChange }) {
+  return /* @__PURE__ */ import_react.default.createElement(
+    "button",
+    {
+      type: "button",
+      role: "switch",
+      "aria-checked": checked,
+      "aria-label": label,
+      disabled,
+      className: "dbw-switch",
+      onClick: () => onChange(!checked)
+    },
+    /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-switch-knob" })
+  );
+}
+function QrArtwork() {
+  return /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-qr-wrap", "aria-hidden": "true" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-qr-corner dbw-qr-corner--tl" }), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-qr-corner dbw-qr-corner--tr" }), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-qr-corner dbw-qr-corner--bl" }), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-qr-corner dbw-qr-corner--br" }), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-qr-box" }, /* @__PURE__ */ import_react.default.createElement("svg", { viewBox: "0 0 25 25", className: "dbw-qr-svg" }, /* @__PURE__ */ import_react.default.createElement("rect", { x: "0", y: "0", width: "25", height: "25", rx: "1.5", fill: "#ffffff" }), [[0, 0], [18, 0], [0, 18]].map(([x, y]) => /* @__PURE__ */ import_react.default.createElement("g", { key: `${x}-${y}` }, /* @__PURE__ */ import_react.default.createElement("rect", { x: x + 0.5, y: y + 0.5, width: "6", height: "6", rx: "1.1", fill: "none", stroke: "#111827", strokeWidth: "1.1" }), /* @__PURE__ */ import_react.default.createElement("rect", { x: x + 2, y: y + 2, width: "3", height: "3", rx: "0.55", fill: "#111827" }))), QR_CELLS.map(([x, y]) => /* @__PURE__ */ import_react.default.createElement("rect", { key: `${x}-${y}`, x: x + 0.12, y: y + 0.12, width: "0.78", height: "0.78", rx: "0.18", fill: x % 5 === 0 && y % 3 === 0 ? "#2f6bff" : "#111827", opacity: x % 5 === 0 && y % 3 === 0 ? 0.85 : 0.86 }))), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-qr-center" }, /* @__PURE__ */ import_react.default.createElement(BrandMark, { size: 32 })), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-qr-scanline" })));
+}
+function LoginWaiting({ login, busy, onCancel }) {
+  const verifying = login.phase === "verifying" || login.phase === "saving";
+  const starting = login.phase === "starting";
+  const browser = login.browserName || "\u6D4F\u89C8\u5668";
+  return /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-card dbw-waiting", "aria-live": "polite", "data-phase": login.phase }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-waiting-visual", "aria-hidden": "true" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-waiting-ring dbw-waiting-ring--one" }), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-waiting-ring dbw-waiting-ring--two" }), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-waiting-core" }, /* @__PURE__ */ import_react.default.createElement(QrIcon, { size: 24 }))), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-waiting-copy" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-eyebrow" }, starting ? "\u6B63\u5728\u51C6\u5907\u767B\u5F55\u7A97\u53E3" : verifying ? "\u6B63\u5728\u9A8C\u8BC1\u767B\u5F55\u6001" : "\u7B49\u5F85\u767B\u5F55"), /* @__PURE__ */ import_react.default.createElement("h3", null, starting ? "\u6B63\u5728\u6253\u5F00\u8C46\u5305\u767B\u5F55\u7A97\u53E3\u2026" : verifying ? "\u5DF2\u62FF\u5230\u767B\u5F55\u4FE1\u606F\uFF0C\u6B63\u5728\u9A8C\u8BC1\u2026" : "\u8BF7\u5728\u767B\u5F55\u7A97\u53E3\u4E2D\u5B8C\u6210\u8C46\u5305\u767B\u5F55"), /* @__PURE__ */ import_react.default.createElement("p", null, starting ? `\u6B63\u5728\u542F\u52A8\u4E00\u4E2A\u72EC\u7ACB\u7684 ${browser} \u7A97\u53E3\uFF0C\u8BF7\u7A0D\u5019\u3002` : verifying ? "\u6B63\u5728\u5411\u8C46\u5305\u6821\u9A8C\u8D26\u53F7\u5E76\u52A0\u5BC6\u4FDD\u5B58\u51ED\u636E\uFF0C\u9A6C\u4E0A\u5C31\u597D\u3002" : `\u5DF2\u5728 ${browser} \u4E2D\u6253\u5F00\u8C46\u5305\u767B\u5F55\u7A97\u53E3\u3002\u7528\u8C46\u5305 App \u626B\u63CF\u7A97\u53E3\u91CC\u7684\u4E8C\u7EF4\u7801\uFF0C\u6216\u6309\u9875\u9762\u63D0\u793A\u7528\u624B\u673A\u53F7\u767B\u5F55\u3002`), !verifying && !starting ? /* @__PURE__ */ import_react.default.createElement("ul", { className: "dbw-waiting-steps" }, /* @__PURE__ */ import_react.default.createElement("li", null, /* @__PURE__ */ import_react.default.createElement("span", null, "1"), "\u5207\u6362\u5230\u521A\u6253\u5F00\u7684\u8C46\u5305\u767B\u5F55\u7A97\u53E3"), /* @__PURE__ */ import_react.default.createElement("li", null, /* @__PURE__ */ import_react.default.createElement("span", null, "2"), "\u7528\u8C46\u5305 App \u626B\u4E00\u626B\uFF0C\u6216\u6309\u63D0\u793A\u767B\u5F55"), /* @__PURE__ */ import_react.default.createElement("li", null, /* @__PURE__ */ import_react.default.createElement("span", null, "3"), "\u767B\u5F55\u6210\u529F\u540E\u9875\u9762\u4F1A\u81EA\u52A8\u66F4\u65B0\uFF0C\u65E0\u9700\u624B\u52A8\u5237\u65B0")) : null, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-waiting-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn", onClick: onCancel, disabled: busy.cancel }, busy.cancel ? /* @__PURE__ */ import_react.default.createElement(Spinner, null) : /* @__PURE__ */ import_react.default.createElement(CloseIcon, null), busy.cancel ? "\u6B63\u5728\u53D6\u6D88\u2026" : "\u53D6\u6D88\u767B\u5F55"), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-waiting-hint" }, "\u767B\u5F55\u7A97\u53E3\u4F1A\u5728\u767B\u5F55\u6210\u529F\u540E\u81EA\u52A8\u5173\u95ED"))));
+}
+function AcpStatusCard({ acp, loading, onRefresh }) {
+  const installed = Boolean(acp?.installed);
+  const count = acp?.count ?? 0;
+  const ready = installed && count > 0;
+  const loginRequired = Boolean(acp?.loginRequired);
+  let badgeText = "\u672A\u5B89\u88C5";
+  let badgeTone = "muted";
+  let title = "\u672C\u673A ACP \xB7 \u8C46\u5305 CLI";
+  let description = "";
+  if (!installed) {
+    badgeTone = "muted";
+    description = "\u5C1A\u672A\u68C0\u6D4B\u5230\u5B98\u65B9\u8C46\u5305 CLI\u3002\u5B89\u88C5\u5E76\u767B\u5F55\u540E\uFF0C\u6A21\u578B\u76EE\u5F55\u4F1A\u591A\u51FA\u5341\u51E0\u4E2A\u5E26 \xB7 ACP \u540E\u7F00\u7684\u672C\u673A\u6A21\u578B\uFF0C\u53EF\u4EE5\u8BFB\u5199\u4F60\u9879\u76EE\u91CC\u7684\u6587\u4EF6\u3002";
+  } else if (ready) {
+    badgeText = `\u5DF2\u542F\u7528 ${count} \u4E2A\u672C\u5730\u6A21\u578B`;
+    badgeTone = "success";
+    description = `\u672C\u673A\u8C46\u5305 CLI \u5DF2\u5C31\u7EEA\uFF1A\u9009\u62E9\u5E26 \xB7 ACP \u540E\u7F00\uFF08ID \u4EE5 acp- \u5F00\u5934\uFF09\u7684\u6A21\u578B\u65F6\uFF0C\u7531 CLI \u5728\u672C\u673A\u6267\u884C\u8BFB\u5199\u6587\u4EF6\u3001\u8FD0\u884C\u547D\u4EE4\u7B49\u5DE5\u5177\uFF1B\u7F51\u9875\u6A21\u578B\u4ECD\u7136\u5728\u4E91\u7AEF\u6C99\u7BB1\u91CC\uFF0C\u4E24\u8005\u81EA\u52A8\u5206\u6D41\u3002`;
+  } else if (acp?.error) {
+    badgeText = loginRequired ? "\u7B49\u5F85 CLI \u767B\u5F55" : "\u6682\u4E0D\u53EF\u7528";
+    badgeTone = loginRequired ? "warn" : "danger";
+    description = loginRequired ? "\u8C46\u5305 CLI \u5DF2\u5B89\u88C5\uFF0C\u4F46\u8FD8\u6CA1\u6709\u767B\u5F55\u3002\u5728\u7EC8\u7AEF\u8FD0\u884C doubao login \u626B\u7801\u767B\u5F55\uFF0C\u7136\u540E\u70B9\u300C\u5237\u65B0\u6A21\u578B\u76EE\u5F55\u300D\uFF1BACP \u6A21\u578B\u4F7F\u7528 CLI \u81EA\u5DF1\u7684\u8D26\u53F7\u989D\u5EA6\uFF0C\u4E0E\u7F51\u9875\u767B\u5F55\u4E92\u76F8\u72EC\u7ACB\u3002" : "\u8C46\u5305 CLI \u5DF2\u5B89\u88C5\uFF0C\u4F46\u63A2\u6D4B\u6A21\u578B\u6E05\u5355\u5931\u8D25\u3002\u786E\u8BA4 CLI \u5DF2\u767B\u5F55\u540E\u70B9\u51FB\u300C\u5237\u65B0\u6A21\u578B\u76EE\u5F55\u300D\u91CD\u8BD5\u3002";
+  } else {
+    badgeText = "\u5DF2\u5B89\u88C5 \xB7 \u5F85\u68C0\u6D4B";
+    badgeTone = "muted";
+    description = "\u5DF2\u68C0\u6D4B\u5230\u8C46\u5305 CLI\u3002\u70B9\u51FB\u300C\u5237\u65B0\u6A21\u578B\u76EE\u5F55\u300D\u63A2\u6D4B\u5B83\u7684\u767B\u5F55\u72B6\u6001\u4E0E\u53EF\u7528\u6A21\u578B\u3002";
+  }
+  return /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-card dbw-acp-card", "data-state": ready ? "ready" : installed ? "installed" : "missing" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-acp-head" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-acp-icon", "aria-hidden": "true" }, /* @__PURE__ */ import_react.default.createElement(TerminalIcon, { size: 18 })), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-acp-title" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-acp-title-row" }, /* @__PURE__ */ import_react.default.createElement("h3", null, title), /* @__PURE__ */ import_react.default.createElement("span", { className: `dbw-badge dbw-badge--${badgeTone}` }, badgeText)), /* @__PURE__ */ import_react.default.createElement("p", null, description)), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small", onClick: onRefresh, disabled: loading }, /* @__PURE__ */ import_react.default.createElement(RefreshIcon, { size: 14, className: loading ? "dbw-spin" : void 0 }), loading ? "\u5237\u65B0\u4E2D\u2026" : "\u5237\u65B0\u6A21\u578B\u76EE\u5F55")), acp?.error && installed && !ready && !loginRequired ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-acp-error" }, "CLI \u63A2\u6D4B\u4FE1\u606F\uFF1A", acp.error) : null, installed && !ready ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-acp-commands" }, /* @__PURE__ */ import_react.default.createElement("code", null, "doubao login"), /* @__PURE__ */ import_react.default.createElement("span", null, "\u5728\u7EC8\u7AEF\u8FD0\u884C\u540E\u626B\u7801\u767B\u5F55\uFF1B\u5B8C\u6210\u540E\u56DE\u5230\u8FD9\u91CC\u70B9\u300C\u5237\u65B0\u6A21\u578B\u76EE\u5F55\u300D\u3002")) : null, !installed && !ready ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-acp-commands" }, /* @__PURE__ */ import_react.default.createElement("code", null, "npm i -g @bytedance/doubao-cli"), /* @__PURE__ */ import_react.default.createElement("code", null, "doubao login")) : null, /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-acp-note" }, /* @__PURE__ */ import_react.default.createElement(ShieldIcon, { size: 13 }), " ACP \u6A21\u578B\u53EA\u652F\u6301\u6587\u672C\u8F93\u5165\uFF0C\u4E0D\u652F\u6301\u56FE\u7247\u4E0E\u5916\u5C42\u5DE5\u5177\u8C03\u7528\u3002CLI \u7684\u5199\u6587\u4EF6 / \u547D\u4EE4\u6388\u6743\u5F53\u524D\u6CBF\u7528\u4E0A\u6E38\u9ED8\u8BA4\u81EA\u52A8\u6279\u51C6\uFF0C\u4E0D\u7ECF\u8FC7 DSH \u5BA1\u6279\uFF0C\u8BF7\u53EA\u5728\u53EF\u4FE1\u9879\u76EE\u4E2D\u4F7F\u7528\u3002", installed && acp?.executable ? ` CLI \u8DEF\u5F84\uFF1A${acp.executable}` : ""));
+}
+function CookieForm({ value, onChange, onSubmit, onClose, busy, error }) {
+  return /* @__PURE__ */ import_react.default.createElement("form", { className: "dbw-cookie-form", onSubmit: (event) => {
+    event.preventDefault();
+    onSubmit();
+  } }, /* @__PURE__ */ import_react.default.createElement("label", { htmlFor: "dbw-cookie-input", className: "dbw-cookie-label" }, "\u7C98\u8D34\u8C46\u5305\u7F51\u9875 Cookie"), /* @__PURE__ */ import_react.default.createElement(
+    "textarea",
+    {
+      id: "dbw-cookie-input",
+      className: "dbw-textarea",
+      rows: 3,
+      spellCheck: false,
+      autoComplete: "off",
+      value,
+      onChange: (event) => onChange(event.target.value),
+      placeholder: "sessionid=...; \u5176\u4ED6 doubao.com Cookie",
+      disabled: busy
+    }
+  ), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-hint" }, "\u5728\u6D4F\u89C8\u5668\u767B\u5F55 doubao.com \u540E\uFF0C\u4ECE\u5F00\u53D1\u8005\u5DE5\u5177 \u2192 \u7F51\u7EDC\u8BF7\u6C42 \u2192 Cookie \u8BF7\u6C42\u5934\u590D\u5236\u5B8C\u6574\u5185\u5BB9\u3002Cookie \u53EA\u63D0\u4EA4\u5230\u672C\u673A DSH \u4E3B\u8FDB\u7A0B\uFF0C\u4E0D\u4F1A\u56DE\u663E\u6216\u4FDD\u5B58\u5230\u6D4F\u89C8\u5668\u5B58\u50A8\u3002"), error ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-inline-error", role: "alert" }, error) : null, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-form-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "submit", className: "dbw-btn dbw-btn--primary", disabled: busy || !value.trim() }, busy ? /* @__PURE__ */ import_react.default.createElement(Spinner, null) : /* @__PURE__ */ import_react.default.createElement(KeyIcon, null), busy ? "\u6B63\u5728\u9A8C\u8BC1\u2026" : "\u9A8C\u8BC1\u5E76\u767B\u5F55"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--ghost", onClick: onClose, disabled: busy }, "\u6536\u8D77")));
+}
+function Onboarding({ login, busy, showCookie, setShowCookie, cookie, setCookie, cookieError, onSubmitCookie, onLogin, onCancel, onImportBrowser, onImportDesktop }) {
+  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, login.phase === "failed" && login.error ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-alert dbw-alert--error", role: "alert" }, /* @__PURE__ */ import_react.default.createElement(InfoIcon, { size: 16 }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("strong", null, "\u767B\u5F55\u6CA1\u6709\u5B8C\u6210"), /* @__PURE__ */ import_react.default.createElement("p", null, login.error))) : null, /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-hero" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-hero-art" }, /* @__PURE__ */ import_react.default.createElement(QrArtwork, null), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-qr-caption" }, "\u771F\u5B9E\u4E8C\u7EF4\u7801\u5C06\u5728\u8C46\u5305\u767B\u5F55\u7A97\u53E3\u4E2D\u663E\u793A")), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-hero-copy" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-eyebrow" }, "DOUBAO WORK \xB7 \u8BA2\u9605\u989D\u5EA6"), /* @__PURE__ */ import_react.default.createElement("h3", null, "\u7528\u8C46\u5305 App \u626B\u4E00\u626B\uFF0C\u767B\u5F55\u8C46\u5305\u5DE5\u4F5C"), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-hero-desc" }, "\u767B\u5F55\u540E\u5373\u53EF\u7528\u8BA2\u9605\u79EF\u5206\u5728 DSH \u4E2D\u76F4\u63A5\u8C03\u7528\u8C46\u5305\u3001DeepSeek\u3001Kimi\u3001GLM \u7B49\u6A21\u578B\u3002\u51ED\u636E\u53EA\u4FDD\u5B58\u5728\u672C\u673A\u4E3B\u8FDB\u7A0B\u91CC\uFF0C\u7531\u7CFB\u7EDF\u52A0\u5BC6\u4FDD\u62A4\u3002"), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-hero-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--primary dbw-btn--lg", onClick: onLogin, disabled: busy.login }, busy.login ? /* @__PURE__ */ import_react.default.createElement(Spinner, null) : /* @__PURE__ */ import_react.default.createElement(QrIcon, { size: 18 }), busy.login ? "\u6B63\u5728\u6253\u5F00\u767B\u5F55\u7A97\u53E3\u2026" : login.phase === "failed" ? "\u91CD\u65B0\u626B\u7801\u767B\u5F55" : "\u626B\u7801\u767B\u5F55\u8C46\u5305"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--ghost dbw-btn--lg", onClick: () => setShowCookie(!showCookie), "aria-expanded": showCookie }, /* @__PURE__ */ import_react.default.createElement(KeyIcon, null), " \u7C98\u8D34 Cookie")), showCookie ? /* @__PURE__ */ import_react.default.createElement(
+    CookieForm,
+    {
+      value: cookie,
+      onChange: setCookie,
+      onSubmit: onSubmitCookie,
+      onClose: () => setShowCookie(false),
+      busy: busy.cookie,
+      error: cookieError
+    }
+  ) : null, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-hero-trust" }, /* @__PURE__ */ import_react.default.createElement("span", null, /* @__PURE__ */ import_react.default.createElement(ShieldIcon, { size: 14 }), " \u51ED\u636E\u4EC5\u5B58\u672C\u673A"), /* @__PURE__ */ import_react.default.createElement("span", null, /* @__PURE__ */ import_react.default.createElement(SparkIcon, { size: 14 }), " \u65E0\u9700 API Key"), /* @__PURE__ */ import_react.default.createElement("span", null, /* @__PURE__ */ import_react.default.createElement(ClockIcon, { size: 14 }), " \u767B\u5F55\u540E\u5B9E\u65F6\u8BFB\u53D6\u989D\u5EA6")))), /* @__PURE__ */ import_react.default.createElement("ol", { className: "dbw-steps", "aria-label": "\u767B\u5F55\u6B65\u9AA4" }, /* @__PURE__ */ import_react.default.createElement("li", null, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-step-number" }, "01"), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("strong", null, "\u70B9\u51FB\u300C\u626B\u7801\u767B\u5F55\u8C46\u5305\u300D"), /* @__PURE__ */ import_react.default.createElement("p", null, "\u6253\u5F00\u4E00\u4E2A\u72EC\u7ACB\u7684\u8C46\u5305\u767B\u5F55\u7A97\u53E3\uFF0C\u4E0D\u5F71\u54CD\u4F60\u73B0\u6709\u7684\u6D4F\u89C8\u5668\u3002"))), /* @__PURE__ */ import_react.default.createElement("li", null, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-step-number" }, "02"), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("strong", null, "\u7528\u8C46\u5305 App \u626B\u7801\u6216\u6309\u63D0\u793A\u767B\u5F55"), /* @__PURE__ */ import_react.default.createElement("p", null, "\u767B\u5F55\u7A97\u53E3\u652F\u6301\u8C46\u5305 App \u626B\u7801\uFF0C\u4E5F\u652F\u6301\u624B\u673A\u53F7 / \u9A8C\u8BC1\u7801\u767B\u5F55\u3002"))), /* @__PURE__ */ import_react.default.createElement("li", null, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-step-number" }, "03"), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("strong", null, "\u81EA\u52A8\u4FDD\u5B58\uFF0C\u56DE\u5230\u5BF9\u8BDD\u5F00\u59CB\u4F7F\u7528"), /* @__PURE__ */ import_react.default.createElement("p", null, "\u767B\u5F55\u6210\u529F\u540E\u672C\u9875\u4F1A\u663E\u793A\u8D26\u53F7\u3001\u771F\u5B9E\u79EF\u5206\u989D\u5EA6\u548C\u8D26\u53F7\u53EF\u7528\u7684\u6A21\u578B\u3002")))), /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-card dbw-other" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-other-copy" }, /* @__PURE__ */ import_react.default.createElement("h4", null, /* @__PURE__ */ import_react.default.createElement(BrowserIcon, { size: 16 }), " \u5DF2\u7ECF\u6709\u767B\u5F55\u6001\uFF1F"), /* @__PURE__ */ import_react.default.createElement("p", null, "\u4E5F\u53EF\u4EE5\u4ECE\u672C\u673A\u5DF2\u5F00\u542F\u8C03\u8BD5\u7AEF\u53E3\u7684 Chrome / Edge\uFF0C\u6216\u5DF2\u767B\u5F55\u7684\u8C46\u5305\u5DE5\u4F5C\u5BA2\u6237\u7AEF\u8BFB\u53D6\u3002")), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-other-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small", onClick: onImportBrowser, disabled: busy.browserImport }, busy.browserImport ? /* @__PURE__ */ import_react.default.createElement(Spinner, { size: 14 }) : /* @__PURE__ */ import_react.default.createElement(BrowserIcon, { size: 14 }), busy.browserImport ? "\u8BFB\u53D6\u4E2D\u2026" : "\u4ECE\u672C\u673A\u6D4F\u89C8\u5668\u8BFB\u53D6"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small", onClick: onImportDesktop, disabled: busy.desktopImport }, busy.desktopImport ? /* @__PURE__ */ import_react.default.createElement(Spinner, { size: 14 }) : /* @__PURE__ */ import_react.default.createElement(BrandMark, { size: 14 }), busy.desktopImport ? "\u8BFB\u53D6\u4E2D\u2026" : "\u4ECE\u8C46\u5305\u5BA2\u6237\u7AEF\u8BFB\u53D6"))), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-security-line" }, /* @__PURE__ */ import_react.default.createElement(ShieldIcon, { size: 13 }), " \u672C\u5730\u52A0\u5BC6\u4FDD\u7BA1\u5E93 \xB7 Cookie \u4E0D\u4F1A\u8FD4\u56DE\u7ED9\u754C\u9762 \xB7 \u4E0D\u7ECF\u8FC7\u4EFB\u4F55\u7B2C\u4E09\u65B9\u4E2D\u8F6C\u670D\u52A1\u5668"));
+}
+function AccountCard({ account, busy, confirmLogout, setConfirmLogout, onLogin, onLogout }) {
+  const initial = String(account.name || "\u8C46").trim().slice(0, 1).toUpperCase();
+  return /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-card dbw-account-card" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-account-main" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-avatar", "aria-hidden": "true" }, initial), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-account-text" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-account-name-row" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-account-name" }, account.name), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-badge dbw-badge--success" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-badge-dot" }), " \u5DF2\u8FDE\u63A5")), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-account-meta" }, "UID ", account.maskedUid, " \xB7 \u767B\u5F55\u4E8E ", fmtSaved(account.savedAt)))), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-account-actions" }, confirmLogout ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-confirm", role: "group", "aria-label": "\u786E\u8BA4\u9000\u51FA\u767B\u5F55" }, /* @__PURE__ */ import_react.default.createElement("span", null, "\u9000\u51FA\u540E\u9700\u91CD\u65B0\u626B\u7801\u767B\u5F55"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small dbw-btn--danger", onClick: onLogout, disabled: busy.logout }, busy.logout ? /* @__PURE__ */ import_react.default.createElement(Spinner, { size: 13 }) : null, busy.logout ? "\u9000\u51FA\u4E2D\u2026" : "\u786E\u8BA4\u9000\u51FA"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small dbw-btn--ghost", onClick: () => setConfirmLogout(false), disabled: busy.logout }, "\u53D6\u6D88")) : /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small", onClick: onLogin, disabled: busy.login }, busy.login ? /* @__PURE__ */ import_react.default.createElement(Spinner, { size: 13 }) : /* @__PURE__ */ import_react.default.createElement(QrIcon, { size: 14 }), busy.login ? "\u6B63\u5728\u6253\u5F00\u2026" : "\u5207\u6362\u8D26\u53F7"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small dbw-btn--ghost", onClick: () => setConfirmLogout(true), disabled: busy.logout }, "\u9000\u51FA\u767B\u5F55"))));
+}
+function QuotaRow({ item }) {
+  if (item.kind === "checkin") {
+    const text = item.checkin?.text || item.display || "\u6BCF\u65E5\u7B7E\u5230";
+    return /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-quota-row dbw-quota-row--checkin" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-quota-row-head" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-quota-name" }, /* @__PURE__ */ import_react.default.createElement(SunIcon, { size: 15 }), /* @__PURE__ */ import_react.default.createElement("span", null, "\u6BCF\u65E5\u7B7E\u5230")), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-checkin-pill" }, text)), item.checkin?.note ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-quota-note" }, item.checkin.note) : null);
+  }
+  const used = typeof item.used === "number" && Number.isFinite(item.used) ? Math.max(0, Math.min(100, item.used)) : null;
+  const reset = item.resetsAt ? `\u91CD\u7F6E ${fmtDateTime(item.resetsAt)}` : item.runsOutAt ? `\u5230\u671F ${fmtDateTime(item.runsOutAt)}` : "";
+  return /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-quota-row", "data-aside": item.aside ? "true" : void 0 }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-quota-row-head" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-quota-name" }, /* @__PURE__ */ import_react.default.createElement("span", null, item.name || "\u989D\u5EA6"), item.aside ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-chip dbw-chip--muted" }, "\u5907\u7528\u989D\u5EA6") : null), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-quota-display" }, item.display || "")), used !== null ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-progress", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(used), "aria-label": `${item.name || "\u989D\u5EA6"}\u5DF2\u7528\u6BD4\u4F8B` }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-progress-fill", style: { width: `${used}%` }, "data-high": used >= 85 ? "true" : void 0 })) : null, item.usedNote || reset || item.note ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-quota-foot" }, /* @__PURE__ */ import_react.default.createElement("span", null, item.usedNote || item.note || ""), reset ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-quota-reset" }, /* @__PURE__ */ import_react.default.createElement(ClockIcon, { size: 12 }), " ", reset) : null) : null);
+}
+function QuotaCard({ quota, loading, error, onRefresh }) {
+  const hasData = quota && quota.ok !== false;
+  return /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-card dbw-quota-card" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-card-head" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("h3", null, "\u989D\u5EA6"), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-card-sub" }, hasData ? [quota.plan, quota.user ? `\u8D26\u53F7 ${quota.user}` : "", quota.until ? `\u6709\u6548\u81F3 ${fmtDateTime(quota.until)}` : ""].filter(Boolean).join(" \xB7 ") || "\u5B9E\u65F6\u8BFB\u53D6\u81EA\u8C46\u5305\u5DE5\u4F5C" : "\u767B\u5F55\u540E\u53EF\u8BFB\u53D6\u8C46\u5305\u5DE5\u4F5C\u8BA2\u9605\u79EF\u5206\u3001\u6D3B\u52A8\u8D60\u9001\u989D\u5EA6\u4E0E\u7B7E\u5230\u72B6\u6001\u3002")), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-card-actions" }, hasData && quota.fetchedAt ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-updated" }, "\u66F4\u65B0\u4E8E ", fmtClock(quota.fetchedAt)) : null, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small", onClick: onRefresh, disabled: loading }, /* @__PURE__ */ import_react.default.createElement(RefreshIcon, { size: 14, className: loading ? "dbw-spin" : void 0 }), loading ? "\u5237\u65B0\u4E2D\u2026" : "\u5237\u65B0"))), error ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-alert dbw-alert--error dbw-alert--compact", role: "alert" }, /* @__PURE__ */ import_react.default.createElement(InfoIcon, { size: 15 }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("p", null, error)), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-link-btn", onClick: onRefresh, disabled: loading }, "\u91CD\u8BD5")) : null, loading && !hasData ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-skeleton-list", "aria-label": "\u6B63\u5728\u8BFB\u53D6\u989D\u5EA6" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-skeleton-row" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-skeleton dbw-skeleton--line" }), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-skeleton dbw-skeleton--short" })), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-skeleton-row" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-skeleton dbw-skeleton--line" }), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-skeleton dbw-skeleton--short" }))) : hasData ? /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, quota.windows && quota.windows.length > 0 ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-quota-list" }, quota.windows.map((item, index) => /* @__PURE__ */ import_react.default.createElement(QuotaRow, { key: `${item.kind || "quota"}-${item.name || index}-${index}`, item }))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-empty" }, /* @__PURE__ */ import_react.default.createElement(InfoIcon, { size: 18 }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("strong", null, "\u6682\u65F6\u6CA1\u6709\u53EF\u7528\u989D\u5EA6\u4FE1\u606F"), /* @__PURE__ */ import_react.default.createElement("p", null, "\u8D26\u53F7\u53EF\u80FD\u8FD8\u6CA1\u6709\u8BA2\u9605\u6216\u6D3B\u52A8\u989D\u5EA6\u3002\u53EF\u4EE5\u7A0D\u540E\u70B9\u51FB\u5237\u65B0\uFF0C\u6216\u5728\u8C46\u5305\u7535\u8111\u7248\u786E\u8BA4\u8D26\u53F7\u72B6\u6001\u3002"))), quota.warning ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-card-foot-note" }, quota.warning) : null) : quota && quota.ok === false ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-empty" }, /* @__PURE__ */ import_react.default.createElement(InfoIcon, { size: 18 }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("strong", null, "\u989D\u5EA6\u6682\u65F6\u4E0D\u53EF\u7528"), /* @__PURE__ */ import_react.default.createElement("p", null, quota.error || "\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002"))) : null, /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-card-foot-note" }, "\u6BCF\u65E5\u7B7E\u5230\u72B6\u6001\u53EA\u8BFB\u5C55\u793A\uFF1B\u9886\u53D6\u7B7E\u5230\u989D\u5EA6\u8BF7\u5728\u8C46\u5305\u7535\u8111\u7248\u4E2D\u64CD\u4F5C\u3002"));
+}
+function QuickStartCard({ modelsMeta, models, modelsLoading, onRefreshModels, onOpenModels }) {
+  const enabled = (models ?? []).filter((model) => !model.hidden);
+  const featured = enabled.slice(0, 3);
+  return /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-card dbw-quick-card" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-card-head" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("h3", null, "\u53EF\u7528\u6A21\u578B"), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-card-sub" }, "\u5728\u5BF9\u8BDD\u7684\u6A21\u578B\u9009\u62E9\u5668\u4E2D\u9009\u62E9\u300C\u8C46\u5305\u5DE5\u4F5C\u300D\u5206\u7EC4\u4E0B\u7684\u6A21\u578B\u5373\u53EF\u4F7F\u7528\u3002")), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-card-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small dbw-btn--ghost", onClick: onRefreshModels, disabled: modelsLoading }, /* @__PURE__ */ import_react.default.createElement(RefreshIcon, { size: 14, className: modelsLoading ? "dbw-spin" : void 0 }), "\u5237\u65B0"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small", onClick: onOpenModels }, "\u67E5\u770B\u5168\u90E8 ", /* @__PURE__ */ import_react.default.createElement(ArrowRightIcon, { size: 13 })))), modelsLoading && !models ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-skeleton-list" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-skeleton-row" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-skeleton dbw-skeleton--line" }), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-skeleton dbw-skeleton--short" }))) : featured.length > 0 ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-quick-models" }, featured.map((model) => /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-quick-model", key: model.id }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("strong", null, model.name), /* @__PURE__ */ import_react.default.createElement("span", null, "\u4E0A\u4E0B\u6587 ", fmtContext(model.contextWindow))), model.rate ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-rate", "data-hot": model.rate === "0.01x" || model.rate === "\u514D\u8D39" ? "true" : void 0 }, model.rate) : null))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-empty dbw-empty--compact" }, /* @__PURE__ */ import_react.default.createElement(InfoIcon, { size: 16 }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("p", null, (models ?? []).length === 0 ? modelsMeta?.source === "unavailable" ? "\u5B9E\u65F6\u6A21\u578B\u76EE\u5F55\u6682\u4E0D\u53EF\u7528\uFF0C\u8BF7\u5230\u300C\u6A21\u578B\u300D\u6807\u7B7E\u9875\u5237\u65B0\u91CD\u8BD5\u3002" : "\u8D26\u53F7\u6682\u672A\u8FD4\u56DE\u53EF\u7528\u6A21\u578B\uFF0C\u8BF7\u5230\u300C\u6A21\u578B\u300D\u6807\u7B7E\u9875\u5237\u65B0\u3002" : "\u8FD8\u6CA1\u6709\u542F\u7528\u4EFB\u4F55\u6A21\u578B\uFF0C\u8BF7\u5230\u300C\u6A21\u578B\u300D\u6807\u7B7E\u9875\u5F00\u542F\u81F3\u5C11\u4E00\u4E2A\u6A21\u578B\u3002"))), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-quick-foot" }, /* @__PURE__ */ import_react.default.createElement("span", null, "\u5DF2\u542F\u7528 ", (models ?? []).filter((m) => !m.hidden).length, " \u4E2A\u6A21\u578B"), sourceLabel(modelsMeta?.source) ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-chip dbw-chip--muted" }, sourceLabel(modelsMeta.source)) : null));
+}
+function ModelRow({ model, busy, adjusting, onToggle, onAdjust }) {
+  const levels = Array.isArray(model.levels) ? model.levels : [];
+  const custom = Boolean(model.contextOverridden || model.maxTokensOverridden);
+  const acp = model.transport === "acp";
+  return /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-model-row", "data-hidden": model.hidden ? "true" : void 0 }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-model-info" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-model-name-row" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-model-name" }, model.name), model.rate ? acp ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-chip dbw-chip--accent" }, "\u672C\u673A CLI") : /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-rate", "data-hot": model.rate === "0.01x" || model.rate === "\u514D\u8D39" ? "true" : void 0 }, model.rate) : null, model.defaultEffort ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-model-default" }, "\u9ED8\u8BA4 ", EFFORT_NAMES[model.defaultEffort] || model.defaultEffort) : null), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-model-id" }, model.id), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-model-meta" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-meta-item" }, "\u4E0A\u4E0B\u6587 ", fmtContext(model.contextWindow)), model.maxTokens ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-meta-item" }, "\u6700\u5927\u8F93\u51FA ", Number(model.maxTokens).toLocaleString("en-US"), " tokens") : null, acp ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-chip dbw-chip--accent" }, "\u53EF\u8BFB\u5199\u672C\u5730\u6587\u4EF6") : null, !acp && custom ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-chip dbw-chip--accent" }, "\u5DF2\u81EA\u5B9A\u4E49\u957F\u5EA6") : null, !acp ? /* @__PURE__ */ import_react.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "dbw-limit-btn",
+      onClick: onAdjust,
+      "aria-expanded": adjusting,
+      "aria-controls": `dbw-limits-${model.id}`
+    },
+    adjusting ? "\u6536\u8D77" : "\u8C03\u6574\u957F\u5EA6"
+  ) : null, levels.length > 0 ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-level-list", "aria-label": "\u652F\u6301\u7684\u63A8\u7406\u6863\u4F4D" }, levels.map((level) => /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-chip", key: level }, EFFORT_NAMES[level] || level))) : null)), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-model-toggle" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-toggle-label" }, model.hidden ? "\u5DF2\u9690\u85CF" : "\u663E\u793A"), /* @__PURE__ */ import_react.default.createElement(
+    Switch,
+    {
+      checked: !model.hidden,
+      disabled: Boolean(busy),
+      label: `${model.name}\uFF1A${model.hidden ? "\u5728\u6A21\u578B\u9009\u62E9\u5668\u4E2D\u663E\u793A" : "\u5728\u6A21\u578B\u9009\u62E9\u5668\u4E2D\u9690\u85CF"}`,
+      onChange: (checked) => onToggle(model, !checked)
+    }
+  )));
+}
+function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
+  const [contextK, setContextK] = (0, import_react.useState)(String(Math.max(1, Math.round((model.contextWindow || 0) / 1e3))));
+  const [maxTokens, setMaxTokens] = (0, import_react.useState)(model.maxTokens ? String(model.maxTokens) : "");
+  const [error, setError] = (0, import_react.useState)("");
+  const submit = (event) => {
+    event.preventDefault();
+    const k = Number(contextK);
+    if (!Number.isInteger(k) || k < 4 || k > 4e3) {
+      setError("\u4E0A\u4E0B\u6587\u7A97\u53E3\u9700\u4E3A 4 \u5230 4000 K\uFF08\u5373 4K\u20134M tokens\uFF09\u4E4B\u95F4\u7684\u6574\u6570\u3002");
+      return;
+    }
+    let output = null;
+    if (String(maxTokens).trim() !== "") {
+      const n = Number(maxTokens);
+      if (!Number.isInteger(n) || n < 64 || n > 1e6) {
+        setError("\u6700\u5927\u8F93\u51FA\u9700\u4E3A 64 \u5230 1,000,000 tokens \u4E4B\u95F4\u7684\u6574\u6570\uFF1B\u7559\u7A7A\u8868\u793A\u4F7F\u7528\u4E0A\u6E38\u9ED8\u8BA4\u3002");
+        return;
+      }
+      output = n;
+    }
+    setError("");
+    void onSave({ contextWindow: k * 1e3, maxTokens: output });
+  };
+  const reset = () => {
+    setError("");
+    void onSave({ contextWindow: null, maxTokens: null });
+  };
+  return /* @__PURE__ */ import_react.default.createElement("form", { className: "dbw-limits-editor", id: `dbw-limits-${model.id}`, onSubmit: submit }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-limits-head" }, /* @__PURE__ */ import_react.default.createElement("strong", null, "\u81EA\u5B9A\u4E49 ", model.name, " \u7684\u6700\u5927\u957F\u5EA6"), /* @__PURE__ */ import_react.default.createElement("span", null, "\u53EA\u5F71\u54CD DSH \u7684\u4E0A\u4E0B\u6587\u9884\u7B97\u4E0E\u53D1\u9001\u7ED9\u4E0A\u6E38\u7684 max_tokens\uFF0C\u4E0D\u4F1A\u6539\u53D8\u8C46\u5305\u8D26\u53F7\u672C\u8EAB\u7684\u5B9E\u9645\u80FD\u529B\uFF1B\u8D85\u8FC7\u4E0A\u6E38\u9650\u5236\u65F6\u8BF7\u6C42\u4ECD\u53EF\u80FD\u88AB\u62D2\u7EDD\u3002")), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-limits-grid" }, /* @__PURE__ */ import_react.default.createElement("label", { className: "dbw-limit-field" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-limit-label" }, "\u4E0A\u4E0B\u6587\u7A97\u53E3"), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-input-affix" }, /* @__PURE__ */ import_react.default.createElement(
+    "input",
+    {
+      type: "number",
+      inputMode: "numeric",
+      min: 4,
+      max: 4e3,
+      step: 1,
+      value: contextK,
+      disabled: saving,
+      onChange: (event) => setContextK(event.target.value),
+      "aria-label": `${model.name} \u4E0A\u4E0B\u6587\u7A97\u53E3\uFF0C\u5355\u4F4D\u5343 tokens`
+    }
+  ), /* @__PURE__ */ import_react.default.createElement("em", null, "K tokens")), /* @__PURE__ */ import_react.default.createElement("small", null, "\u4E0A\u6E38\u8FD4\u56DE\u9ED8\u8BA4 ", fmtContext(model.defaultContextWindow), "\uFF1BDSH \u6309\u6B64\u8BA1\u7B97\u4E0A\u4E0B\u6587\u5360\u7528\u4E0E\u81EA\u52A8\u538B\u7F29\u3002")), /* @__PURE__ */ import_react.default.createElement("label", { className: "dbw-limit-field" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-limit-label" }, "\u6700\u5927\u8F93\u51FA\uFF08max_tokens\uFF09"), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-input-affix" }, /* @__PURE__ */ import_react.default.createElement(
+    "input",
+    {
+      type: "number",
+      inputMode: "numeric",
+      min: 64,
+      max: 1e6,
+      step: 1,
+      value: maxTokens,
+      placeholder: "\u4F7F\u7528\u4E0A\u6E38\u9ED8\u8BA4",
+      disabled: saving,
+      onChange: (event) => setMaxTokens(event.target.value),
+      "aria-label": `${model.name} \u6700\u5927\u8F93\u51FA tokens`
+    }
+  ), /* @__PURE__ */ import_react.default.createElement("em", null, "tokens")), /* @__PURE__ */ import_react.default.createElement("small", null, "\u7559\u7A7A\u4F7F\u7528\u4E0A\u6E38\u9ED8\u8BA4\uFF1B\u53EF\u586B\u5982 8192\u300132768\u300165536\u3002\u8BBE\u7F6E\u540E\u4F1A\u4F5C\u4E3A DSH \u7684\u9ED8\u8BA4\u8F93\u51FA\u4E0A\u9650\u3002"))), error ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-inline-error", role: "alert" }, error) : null, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-limits-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "submit", className: "dbw-btn dbw-btn--primary dbw-btn--small", disabled: saving }, saving ? /* @__PURE__ */ import_react.default.createElement(Spinner, { size: 13 }) : /* @__PURE__ */ import_react.default.createElement(CheckIcon, { size: 13 }), saving ? "\u4FDD\u5B58\u4E2D\u2026" : "\u4FDD\u5B58\u8BBE\u7F6E"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small dbw-btn--ghost", onClick: onCancel, disabled: saving }, "\u53D6\u6D88"), /* @__PURE__ */ import_react.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "dbw-link-btn dbw-reset-link",
+      onClick: reset,
+      disabled: saving || !model.contextOverridden && !model.maxTokensOverridden
+    },
+    "\u6062\u590D\u4E0A\u6E38\u9ED8\u8BA4"
+  )));
+}
+function ModelsTab({ status, modelsMeta, models, loading, error, busyModel, onRefresh, onToggle, onSaveLimits, onLogin, onTab }) {
+  const [query, setQuery] = (0, import_react.useState)("");
+  const [editingId, setEditingId] = (0, import_react.useState)(null);
+  const list = models ?? [];
+  const filtered = (0, import_react.useMemo)(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((m) => `${m.name || ""} ${m.id || ""}`.toLowerCase().includes(q));
+  }, [list, query]);
+  const enabledCount = list.filter((m) => !m.hidden).length;
+  if (!status?.loggedIn && list.length === 0) {
+    return /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-tab-panel" }, /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-card dbw-models-locked" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-models-locked-art" }, /* @__PURE__ */ import_react.default.createElement(BrandMark, { size: 42 })), /* @__PURE__ */ import_react.default.createElement("h3", null, "\u767B\u5F55\u540E\u81EA\u52A8\u8BFB\u53D6\u4F60\u7684\u6A21\u578B\u76EE\u5F55"), /* @__PURE__ */ import_react.default.createElement("p", null, "\u8FD9\u91CC\u4E0D\u518D\u5C55\u793A\u5199\u6B7B\u7684\u5907\u7528\u6A21\u578B\u3002\u767B\u5F55\u8C46\u5305\u5DE5\u4F5C\u540E\uFF0C\u4F1A\u81EA\u52A8\u4ECE\u5F53\u524D\u8D26\u53F7\u8BFB\u53D6\u771F\u6B63\u53EF\u7528\u7684\u7F51\u9875\u6A21\u578B\u3001\u500D\u7387\u3001\u4E0A\u4E0B\u6587\u957F\u5EA6\u4E0E\u63A8\u7406\u6863\u4F4D\uFF1B\u767B\u5F55\u8C46\u5305 CLI \u540E\uFF0C\u8FD8\u4F1A\u51FA\u73B0\u53EF\u8BFB\u5199\u672C\u5730\u6587\u4EF6\u7684 \xB7 ACP \u6A21\u578B\u3002"), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-hero-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--primary", onClick: onLogin, disabled: Boolean(busyModel) }, /* @__PURE__ */ import_react.default.createElement(QrIcon, { size: 16 }), " \u626B\u7801\u767B\u5F55\u8C46\u5305"), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-models-locked-hint" }, "\u767B\u5F55\u6210\u529F\u540E\u6A21\u578B\u4F1A\u81EA\u52A8\u51FA\u73B0\u5728\u8FD9\u91CC\u548C\u5BF9\u8BDD\u7684\u6A21\u578B\u9009\u62E9\u5668\u4E2D\u3002")), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-models-locked-note" }, /* @__PURE__ */ import_react.default.createElement(ShieldIcon, { size: 13 }), " \u6A21\u578B\u76EE\u5F55\u53EA\u6765\u81EA\u5F53\u524D\u8D26\u53F7\u7684\u8C46\u5305\u5DE5\u4F5C\u5B9E\u65F6\u8FD4\u56DE\u4E0E\u672C\u673A CLI\uFF0C\u4E0D\u4F7F\u7528\u5199\u6B7B\u5217\u8868\u3002")), /* @__PURE__ */ import_react.default.createElement(AcpStatusCard, { acp: status?.acp, loading, onRefresh }));
+  }
+  return /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-tab-panel" }, !status?.loggedIn && list.length > 0 ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-banner dbw-banner--info" }, /* @__PURE__ */ import_react.default.createElement(InfoIcon, { size: 16 }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "\u7F51\u9875\u8D26\u53F7\u5C1A\u672A\u767B\u5F55\uFF0C\u5F53\u524D\u53EA\u663E\u793A\u672C\u673A\u8C46\u5305 CLI \u7684 ACP \u6A21\u578B\u3002\u767B\u5F55\u7F51\u9875\u8D26\u53F7\u540E\u8FD8\u4F1A\u663E\u793A\u4E91\u7AEF\u7F51\u9875\u6A21\u578B\u3002"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-link-btn", onClick: onLogin }, "\u7F51\u9875\u767B\u5F55"))) : null, /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-card dbw-models-card" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-card-head dbw-card-head--models" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-title-with-meta" }, /* @__PURE__ */ import_react.default.createElement("h3", null, "\u6A21\u578B\u76EE\u5F55"), sourceLabel(modelsMeta?.source) ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-chip dbw-chip--muted" }, sourceLabel(modelsMeta.source)) : null), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-card-sub" }, "\u7F51\u9875\u6A21\u578B\u5B9E\u65F6\u6765\u81EA\u5F53\u524D\u8D26\u53F7\uFF1B\u5E26 \xB7 ACP \u540E\u7F00\uFF08ID \u4EE5 acp- \u5F00\u5934\uFF09\u7684\u6A21\u578B\u8D70\u672C\u673A\u8C46\u5305 CLI\uFF0C\u53EF\u8BFB\u5199\u9879\u76EE\u6587\u4EF6\u5E76\u6267\u884C\u547D\u4EE4\uFF0C\u4E0E\u7F51\u9875\u6A21\u578B\u81EA\u52A8\u5206\u6D41\u3002\u76EE\u5F55\u6BCF 5 \u5206\u949F\u81EA\u52A8\u5237\u65B0\uFF0C\u4E5F\u53EF\u624B\u52A8\u5237\u65B0\uFF1B\u7F51\u9875\u6A21\u578B\u7684\u300C\u8C03\u6574\u957F\u5EA6\u300D\u53EF\u81EA\u5B9A\u4E49\u4E0A\u4E0B\u6587\u7A97\u53E3\u4E0E\u6700\u5927\u8F93\u51FA\uFF1B\u5173\u95ED\u5F00\u5173\u53EA\u4F1A\u628A\u5B83\u4ECE DSH \u6A21\u578B\u9009\u62E9\u5668\u4E2D\u9690\u85CF\u3002")), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-card-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small", onClick: onRefresh, disabled: loading }, /* @__PURE__ */ import_react.default.createElement(RefreshIcon, { size: 14, className: loading ? "dbw-spin" : void 0 }), loading ? "\u5237\u65B0\u4E2D\u2026" : "\u5237\u65B0"))), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-models-toolbar" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-search" }, /* @__PURE__ */ import_react.default.createElement(SearchIcon, { size: 15 }), /* @__PURE__ */ import_react.default.createElement("input", { type: "search", value: query, onChange: (event) => setQuery(event.target.value), placeholder: "\u641C\u7D22\u6A21\u578B\u540D\u79F0\u6216 ID", "aria-label": "\u641C\u7D22\u6A21\u578B", autoComplete: "off" }), query ? /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-search-clear", onClick: () => setQuery(""), "aria-label": "\u6E05\u7A7A\u641C\u7D22" }, /* @__PURE__ */ import_react.default.createElement(CloseIcon, { size: 12 })) : null), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-models-summary" }, /* @__PURE__ */ import_react.default.createElement("span", null, "\u5DF2\u542F\u7528 ", /* @__PURE__ */ import_react.default.createElement("strong", null, enabledCount), " / \u5171 ", list.length, " \u4E2A"), modelsMeta?.updatedAt && !loading ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-updated" }, "\u66F4\u65B0\u4E8E ", fmtClock(modelsMeta.updatedAt)) : null)), error ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-alert dbw-alert--error dbw-alert--compact", role: "alert" }, /* @__PURE__ */ import_react.default.createElement(InfoIcon, { size: 15 }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("p", null, error)), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-link-btn", onClick: onRefresh, disabled: loading }, "\u91CD\u8BD5")) : null, loading && list.length === 0 ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-skeleton-list dbw-skeleton-list--models", "aria-label": "\u6B63\u5728\u8BFB\u53D6\u6A21\u578B\u76EE\u5F55" }, [0, 1, 2, 3].map((i) => /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-skeleton-row", key: i }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-skeleton dbw-skeleton--line" }), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-skeleton dbw-skeleton--sub" })), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-skeleton dbw-skeleton--switch" })))) : !loading && list.length === 0 && !error ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-empty" }, /* @__PURE__ */ import_react.default.createElement(InfoIcon, { size: 18 }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("strong", null, modelsMeta?.source === "unavailable" ? "\u5B9E\u65F6\u6A21\u578B\u76EE\u5F55\u6682\u4E0D\u53EF\u7528" : "\u8D26\u53F7\u6682\u672A\u8FD4\u56DE\u53EF\u7528\u6A21\u578B"), /* @__PURE__ */ import_react.default.createElement("p", null, modelsMeta?.warning || "\u70B9\u51FB\u300C\u5237\u65B0\u300D\u91CD\u65B0\u8BFB\u53D6\u5F53\u524D\u8D26\u53F7\u7684\u6A21\u578B\u76EE\u5F55\u3002"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small", onClick: onRefresh, disabled: loading }, "\u91CD\u65B0\u8BFB\u53D6\u6A21\u578B\u76EE\u5F55"))) : filtered.length > 0 ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-model-list" }, filtered.map((model) => /* @__PURE__ */ import_react.default.createElement(import_react.Fragment, { key: model.id }, /* @__PURE__ */ import_react.default.createElement(
+    ModelRow,
+    {
+      model,
+      busy: busyModel === model.id,
+      adjusting: model.transport !== "acp" && editingId === model.id,
+      onToggle,
+      onAdjust: () => setEditingId((prev) => prev === model.id ? null : model.id)
+    }
+  ), model.transport !== "acp" && editingId === model.id ? /* @__PURE__ */ import_react.default.createElement(
+    ModelLimitsEditor,
+    {
+      key: model.id,
+      model,
+      saving: busyModel === model.id,
+      onCancel: () => setEditingId(null),
+      onSave: async (patch) => {
+        const ok = await onSaveLimits(model.id, patch);
+        if (ok) setEditingId(null);
+      }
+    }
+  ) : null))) : list.length > 0 ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-empty" }, /* @__PURE__ */ import_react.default.createElement(SearchOffIcon, { size: 20 }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("strong", null, "\u6CA1\u6709\u5339\u914D\u300C", query, "\u300D\u7684\u6A21\u578B"), /* @__PURE__ */ import_react.default.createElement("p", null, "\u8BD5\u8BD5\u641C\u7D22\u5B8C\u6574\u6A21\u578B\u540D\u6216\u66F4\u77ED\u7684\u5173\u952E\u8BCD\u3002"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-link-btn", onClick: () => setQuery("") }, "\u6E05\u7A7A\u641C\u7D22"))) : null, modelsMeta?.warning && list.length > 0 ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-card-foot-note" }, "\u6A21\u578B\u76EE\u5F55\u8BFB\u53D6\u63D0\u793A\uFF1A", modelsMeta.warning) : null, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-models-footer" }, /* @__PURE__ */ import_react.default.createElement("span", null, /* @__PURE__ */ import_react.default.createElement(SparkIcon, { size: 14 }), " \u6BCF 5 \u5206\u949F\u81EA\u52A8\u5237\u65B0\u6A21\u578B\u76EE\u5F55\uFF1B\u70B9\u51FB\u300C\u5237\u65B0\u300D\u7ACB\u5373\u91CD\u65B0\u8BFB\u53D6\u7F51\u9875\u76EE\u5F55\u5E76\u63A2\u6D4B\u672C\u673A CLI\u3002"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-link-btn", onClick: () => onTab("overview") }, "\u8FD4\u56DE\u6982\u89C8"))), /* @__PURE__ */ import_react.default.createElement(AcpStatusCard, { acp: status?.acp, loading, onRefresh }));
+}
+function AboutTab() {
+  const features = [
+    ["\u8BA2\u9605\u989D\u5EA6\u76F4\u63A5\u8C03\u7528", "\u5728 DSH \u4E2D\u76F4\u63A5\u4F7F\u7528\u8C46\u5305\u5DE5\u4F5C\u7684\u79EF\u5206\u989D\u5EA6\uFF0C\u4E0D\u9700\u8981 API Key\uFF0C\u4E5F\u4E0D\u9700\u8981\u989D\u5916\u90E8\u7F72\u4E2D\u95F4\u7F51\u5173\u3002"],
+    ["\u5B9E\u65F6\u6A21\u578B\u76EE\u5F55\uFF0C\u652F\u6301\u81EA\u5B9A\u4E49\u957F\u5EA6", "\u767B\u5F55\u540E\u81EA\u52A8\u8BFB\u53D6\u8D26\u53F7\u771F\u5B9E\u6A21\u578B\u83DC\u5355\u4E0E\u500D\u7387\uFF0C\u6BCF 5 \u5206\u949F\u81EA\u52A8\u5237\u65B0\uFF1B\u4E0D\u5C55\u793A\u5199\u6B7B\u7684\u5907\u7528\u6A21\u578B\u3002\u6BCF\u4E2A\u6A21\u578B\u90FD\u53EF\u8C03\u8282\u4E0A\u4E0B\u6587\u7A97\u53E3\u548C\u6700\u5927\u8F93\u51FA\u957F\u5EA6\u3002"],
+    ["\u672C\u673A ACP \xB7 \u53EF\u8BFB\u5199\u672C\u5730\u6587\u4EF6", "\u5B89\u88C5\u5E76\u767B\u5F55\u5B98\u65B9\u8C46\u5305 CLI \u540E\uFF0C\u6A21\u578B\u76EE\u5F55\u4F1A\u591A\u51FA\u5341\u51E0\u4E2A \xB7 ACP\uFF08acp- \u524D\u7F00\uFF09\u6A21\u578B\u3002\u5B83\u4EEC\u8D70\u672C\u673A CLI\uFF0C\u80FD\u8BFB\u5199\u4F60\u9879\u76EE\u91CC\u7684\u6587\u4EF6\u3001\u8FD0\u884C\u547D\u4EE4\uFF1B\u7F51\u9875\u6A21\u578B\u4E0E ACP \u6A21\u578B\u6309 ID \u81EA\u52A8\u5206\u6D41\uFF0C\u5404\u81EA\u4F7F\u7528\u767B\u5F55\u8D26\u53F7\u7684\u989D\u5EA6\u3002"],
+    ["\u56FE\u7247\u8F93\u5165\u4E0E\u5DE5\u5177\u8C03\u7528", "\u7528\u6237\u6D88\u606F\u91CC\u9644\u5E26\u56FE\u7247\u65F6\u81EA\u52A8\u4E0A\u4F20\u7ED9\u8C46\u5305\u5DE5\u4F5C\uFF1B\u652F\u6301\u5DE5\u5177\u8C03\u7528\u548C\u601D\u8003\u8FC7\u7A0B\u5C55\u793A\u3002"],
+    ["\u5B9E\u65F6\u989D\u5EA6\u4E0E\u7B7E\u5230\u72B6\u6001", "\u5C55\u793A\u8BA2\u9605\u989D\u5EA6\u3001\u6D3B\u52A8\u8D60\u9001\u989D\u5EA6\u3001\u5230\u671F / \u91CD\u7F6E\u65F6\u95F4\u4EE5\u53CA\u6BCF\u65E5\u7B7E\u5230\u72B6\u6001\uFF08\u53EA\u8BFB\uFF09\u3002"]
+  ];
+  const privacy = [
+    "\u767B\u5F55 Cookie \u53EA\u5728 DSH \u4E3B\u8FDB\u7A0B\u91CC\u6D41\u8F6C\uFF0CRenderer \u53EA\u80FD\u770B\u5230\u8131\u654F\u540E\u7684\u8D26\u53F7\u4FE1\u606F\u3002",
+    "\u51ED\u636E\u4F7F\u7528\u7CFB\u7EDF\u52A0\u5BC6\u4FDD\u5B58\uFF1AWindows \u4F7F\u7528 DPAPI\uFF0C\u5176\u4ED6\u5E73\u53F0\u4F7F\u7528\u672C\u5730\u5BC6\u94A5 + AES-256-GCM\u3002",
+    "\u6570\u636E\u76EE\u5F55\u4E3A ~/.dsh/doubao-work\uFF1B\u4E0D\u4F1A\u5199\u5165 localStorage\uFF0C\u4E5F\u4E0D\u4F1A\u7ECF\u8FC7\u4EFB\u4F55\u7B2C\u4E09\u65B9\u4E2D\u8F6C\u670D\u52A1\u5668\u3002",
+    "\u9000\u51FA\u767B\u5F55\u4F1A\u5220\u9664\u5F53\u524D\u8D26\u53F7\u7684\u672C\u5730\u51ED\u636E\uFF1B\u4F60\u4E5F\u53EF\u4EE5\u5728\u8C46\u5305\u5B98\u7F51\u4FEE\u6539\u5BC6\u7801\u6216\u9000\u51FA\u5176\u4ED6\u8BBE\u5907\u3002"
+  ];
+  return /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-tab-panel" }, /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-card dbw-about-card" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-about-intro" }, /* @__PURE__ */ import_react.default.createElement(BrandMark, { size: 40 }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("h3", null, "\u8C46\u5305\u5DE5\u4F5C \xB7 Doubao Work"), /* @__PURE__ */ import_react.default.createElement("p", null, "\u7528\u8BA2\u9605\u989D\u5EA6\u9A71\u52A8 Agent\u3002\u63D2\u4EF6\u57FA\u4E8E\u5F00\u6E90\u9879\u76EE magpie-doubao-work-auth \u7684\u534F\u8BAE\u5B9E\u73B0\uFF0C\u6539\u6210 DSH \u539F\u751F Provider \u4E0E\u8BBE\u7F6E\u754C\u9762\u3002"))), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-about-grid" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("h4", { className: "dbw-about-heading" }, "\u80FD\u505A\u4EC0\u4E48"), /* @__PURE__ */ import_react.default.createElement("ul", { className: "dbw-feature-list" }, features.map(([title, text]) => /* @__PURE__ */ import_react.default.createElement("li", { key: title }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-feature-check" }, /* @__PURE__ */ import_react.default.createElement(CheckIcon, { size: 12 })), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("strong", null, title), /* @__PURE__ */ import_react.default.createElement("p", null, text)))))), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("h4", { className: "dbw-about-heading" }, /* @__PURE__ */ import_react.default.createElement(ShieldIcon, { size: 15 }), " \u6570\u636E\u4E0E\u9690\u79C1"), /* @__PURE__ */ import_react.default.createElement("ul", { className: "dbw-privacy-list" }, privacy.map((text) => /* @__PURE__ */ import_react.default.createElement("li", { key: text }, text))))), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-about-tips" }, /* @__PURE__ */ import_react.default.createElement("h4", { className: "dbw-about-heading" }, /* @__PURE__ */ import_react.default.createElement(InfoIcon, { size: 15 }), " \u4F7F\u7528\u63D0\u793A"), /* @__PURE__ */ import_react.default.createElement("ul", null, /* @__PURE__ */ import_react.default.createElement("li", null, "\u6BCF\u65E5\u7B7E\u5230\u9886\u53D6\u4ECD\u9700\u5728\u8C46\u5305\u7535\u8111\u7248\u5BA2\u6237\u7AEF\u64CD\u4F5C\uFF1B\u672C\u63D2\u4EF6\u53EA\u8BFB\u53D6\u548C\u5C55\u793A\u7B7E\u5230\u72B6\u6001\u3002"), /* @__PURE__ */ import_react.default.createElement("li", null, "\u5F53\u524D\u7248\u672C\u7BA1\u7406\u4E00\u4E2A\u6D3B\u52A8\u8D26\u53F7\u3002\u5728\u9762\u677F\u4E2D\u5207\u6362\u8D26\u53F7\u4F1A\u66FF\u6362\u5F53\u524D\u4FDD\u5B58\u7684\u8D26\u53F7\u3002"), /* @__PURE__ */ import_react.default.createElement("li", null, "\u5982\u9047\u8C46\u5305\u4E0A\u6E38\u8981\u6C42\u4EBA\u5DE5\u9A8C\u8BC1\uFF0C\u8BF7\u6309\u63D0\u793A\u7A0D\u540E\u91CD\u8BD5\uFF1B\u63D2\u4EF6\u4E0D\u4F1A\u81EA\u52A8\u9AD8\u9891\u91CD\u8BD5\u4EE5\u514D\u5EF6\u957F\u51B7\u5374\u3002"), /* @__PURE__ */ import_react.default.createElement("li", null, "\u5DE5\u5177\u7ED3\u679C\u91CC\u7684\u56FE\u7247\u6682\u4E0D\u4F1A\u4F5C\u4E3A\u539F\u751F\u56FE\u7247\u8F93\u5165\u4F20\u7ED9\u8C46\u5305\u5DE5\u4F5C\uFF1B\u7528\u6237\u6D88\u606F\u4E2D\u9644\u5E26\u7684\u56FE\u7247\u6B63\u5E38\u652F\u6301\u3002"), /* @__PURE__ */ import_react.default.createElement("li", null, "\xB7 ACP \u6A21\u578B\u8D70\u672C\u673A\u8C46\u5305 CLI\uFF1A\u53EA\u652F\u6301\u6587\u672C\u8F93\u5165\uFF0C\u4E0D\u652F\u6301\u56FE\u7247\u4E0E\u5916\u5C42\u5DE5\u5177\u8C03\u7528\uFF1B\u6587\u4EF6\u8BFB\u5199/\u547D\u4EE4\u7531 CLI \u81EA\u5DF1\u51B3\u5B9A\u548C\u6267\u884C\uFF0C\u4E0D\u7ECF\u8FC7 DSH \u5DE5\u5177\u5BA1\u6279\uFF0C\u5F53\u524D\u6CBF\u7528\u4E0A\u6E38\u9ED8\u8BA4\u81EA\u52A8\u6279\u51C6\uFF0C\u8BF7\u53EA\u5728\u53EF\u4FE1\u9879\u76EE\u4E2D\u4F7F\u7528\u3002"), /* @__PURE__ */ import_react.default.createElement("li", null, "\u7F51\u9875\u767B\u5F55\u4E0E\u8C46\u5305 CLI \u767B\u5F55\u662F\u4E24\u5957\u72EC\u7ACB\u51ED\u636E\uFF0C\u5404\u7528\u5404\u7684\u8D26\u53F7\u989D\u5EA6\uFF1B\u7F51\u9875\u6A21\u5F0F\u8FD0\u884C\u5728\u8C46\u5305\u4E91\u7AEF\u6C99\u7BB1\uFF0C\u78B0\u4E0D\u5230\u672C\u5730\u6587\u4EF6\u3002"))), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-about-project" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("strong", null, "\u5F00\u6E90\u9879\u76EE"), /* @__PURE__ */ import_react.default.createElement("span", null, "magpie-doubao-work-auth \xB7 MIT License")), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small", onClick: () => window.open(GITHUB_URL, "_blank", "noopener,noreferrer") }, "GitHub ", /* @__PURE__ */ import_react.default.createElement(ExternalIcon, { size: 13 })))), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-version-line" }, "\u8C46\u5305\u5DE5\u4F5C\u63D2\u4EF6 v0.3.0 \xB7 Provider \u8DEF\u7531 ", /* @__PURE__ */ import_react.default.createElement("code", null, "doubao-work"), " \xB7 \u652F\u6301\u7F51\u9875\u53CD\u4EE3\u4E0E\u672C\u673A\u8C46\u5305 CLI\uFF08ACP\uFF09"));
+}
+function NoticeStack({ error, notice, onDismissError, onDismissNotice }) {
+  return /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-notices", "aria-live": "polite" }, error ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-alert dbw-alert--error", role: "alert" }, /* @__PURE__ */ import_react.default.createElement(InfoIcon, { size: 16 }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("p", null, error)), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-icon-btn", onClick: onDismissError, "aria-label": "\u5173\u95ED\u9519\u8BEF\u63D0\u793A" }, /* @__PURE__ */ import_react.default.createElement(CloseIcon, null))) : null, notice ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-alert dbw-alert--success", role: "status" }, /* @__PURE__ */ import_react.default.createElement(CheckIcon, { size: 16 }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("p", null, notice)), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-icon-btn", onClick: onDismissNotice, "aria-label": "\u5173\u95ED\u63D0\u793A" }, /* @__PURE__ */ import_react.default.createElement(CloseIcon, null))) : null);
+}
+function LoadingView() {
+  return /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-loading", "aria-label": "\u6B63\u5728\u52A0\u8F7D\u8C46\u5305\u5DE5\u4F5C" }, /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-hero dbw-hero--loading" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-skeleton dbw-skeleton--qr" }), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-hero-copy" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-skeleton dbw-skeleton--eyebrow" }), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-skeleton dbw-skeleton--title" }), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-skeleton dbw-skeleton--text" }), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-skeleton dbw-skeleton--text dbw-skeleton--text-short" }), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-skeleton-buttons" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-skeleton dbw-skeleton--button" }), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-skeleton dbw-skeleton--button-short" })))));
+}
+function DoubaoWorkSection(props = {}) {
+  const { embedded = false, view } = props;
+  const isSummary = view === "summary";
+  const [tab, setTab] = (0, import_react.useState)("overview");
+  const [status, setStatus] = (0, import_react.useState)(null);
+  const [statusError, setStatusError] = (0, import_react.useState)("");
+  const [quota, setQuota] = (0, import_react.useState)(null);
+  const [quotaLoading, setQuotaLoading] = (0, import_react.useState)(false);
+  const [quotaError, setQuotaError] = (0, import_react.useState)("");
+  const [models, setModels] = (0, import_react.useState)(null);
+  const [modelsMeta, setModelsMeta] = (0, import_react.useState)(null);
+  const [modelsLoading, setModelsLoading] = (0, import_react.useState)(false);
+  const [modelsError, setModelsError] = (0, import_react.useState)("");
+  const [busy, setBusy] = (0, import_react.useState)({});
+  const [busyModel, setBusyModel] = (0, import_react.useState)(null);
+  const [actionError, setActionError] = (0, import_react.useState)("");
+  const [notice, setNotice] = (0, import_react.useState)("");
+  const [showCookie, setShowCookie] = (0, import_react.useState)(false);
+  const [cookie, setCookie] = (0, import_react.useState)("");
+  const [cookieError, setCookieError] = (0, import_react.useState)("");
+  const [confirmLogout, setConfirmLogout] = (0, import_react.useState)(false);
+  const mountedRef = (0, import_react.useRef)(true);
+  const loadedUidRef = (0, import_react.useRef)(null);
+  const prevPhaseRef = (0, import_react.useRef)("idle");
+  const id = (0, import_react.useId)();
+  const tabsRef = (0, import_react.useRef)(null);
+  const setBusyFlag = (0, import_react.useCallback)((key, value) => {
+    setBusy((prev) => ({ ...prev, [key]: value }));
+  }, []);
+  const refreshStatus = (0, import_react.useCallback)(async (quiet = false) => {
+    try {
+      const data = await api("/status");
+      if (!mountedRef.current) return data;
+      setStatus(data);
+      setStatusError("");
+      return data;
+    } catch (error) {
+      if (!mountedRef.current) return null;
+      if (!quiet) setStatusError(errorText(error, "\u52A0\u8F7D\u8C46\u5305\u5DE5\u4F5C\u72B6\u6001\u5931\u8D25\u3002"));
+      return null;
+    }
+  }, []);
+  const loadQuota = (0, import_react.useCallback)(async () => {
+    if (!mountedRef.current) return;
+    setQuotaLoading(true);
+    setQuotaError("");
+    try {
+      const data = await api("/quota");
+      if (!mountedRef.current) return;
+      setQuota(data);
+      if (data && data.ok === false) setQuotaError(data.error || "\u8BFB\u53D6\u989D\u5EA6\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002");
+    } catch (error) {
+      if (!mountedRef.current) return;
+      setQuotaError(errorText(error, "\u8BFB\u53D6\u989D\u5EA6\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002"));
+    } finally {
+      if (mountedRef.current) setQuotaLoading(false);
+    }
+  }, []);
+  const loadModels = (0, import_react.useCallback)(async (force = false) => {
+    if (!mountedRef.current) return;
+    setModelsLoading(true);
+    setModelsError("");
+    try {
+      const data = await api(`/models${force ? "?refresh=1" : ""}`);
+      if (!mountedRef.current) return;
+      if (data?.ok === false) {
+        setModelsError(data.error || "\u8BFB\u53D6\u6A21\u578B\u76EE\u5F55\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002");
+        return;
+      }
+      setModels(Array.isArray(data.models) ? data.models : []);
+      setModelsMeta({ source: data.source, updatedAt: data.updatedAt, warning: data.warning || "" });
+      if (data.acp) setStatus((prev) => prev ? { ...prev, acp: data.acp } : prev);
+    } catch (error) {
+      if (!mountedRef.current) return;
+      setModelsError(errorText(error, "\u8BFB\u53D6\u6A21\u578B\u76EE\u5F55\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002"));
+    } finally {
+      if (mountedRef.current) setModelsLoading(false);
+    }
+  }, []);
+  (0, import_react.useEffect)(() => {
+    mountedRef.current = true;
+    let cancelled = false;
+    (async () => {
+      const data = await refreshStatus();
+      if (cancelled) return;
+      loadModels(false);
+      if (data?.loggedIn) loadQuota();
+    })();
+    return () => {
+      cancelled = true;
+      mountedRef.current = false;
+    };
+  }, [refreshStatus, loadModels, loadQuota]);
+  const loginPhase = status?.login?.phase || "idle";
+  const loggedIn = Boolean(status?.loggedIn);
+  const accountUid = status?.account?.uid || null;
+  (0, import_react.useEffect)(() => {
+    if (!status) return;
+    if (loggedIn && accountUid) {
+      if (loadedUidRef.current !== accountUid) {
+        loadedUidRef.current = accountUid;
+        loadQuota();
+        loadModels(false);
+      }
+    } else {
+      if (loadedUidRef.current !== null) {
+        loadedUidRef.current = null;
+        setQuota(null);
+        setQuotaError("");
+      }
+    }
+  }, [status, loggedIn, accountUid, loadQuota, loadModels]);
+  (0, import_react.useEffect)(() => {
+    if (!ACTIVE_PHASES.has(loginPhase)) return void 0;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refreshStatus(true);
+    }, 1200);
+    return () => window.clearInterval(timer);
+  }, [loginPhase, refreshStatus]);
+  (0, import_react.useEffect)(() => {
+    const previous = prevPhaseRef.current;
+    prevPhaseRef.current = loginPhase;
+    if (ACTIVE_PHASES.has(previous) && loginPhase === "success") {
+      setActionError("");
+      setNotice("\u767B\u5F55\u6210\u529F\uFF0C\u5DF2\u8FDE\u63A5\u5230\u8C46\u5305\u5DE5\u4F5C\u3002");
+      setCookie("");
+      setCookieError("");
+      setShowCookie(false);
+    }
+    if (ACTIVE_PHASES.has(previous) && loginPhase === "failed" && status?.login?.error) {
+      setActionError(status.login.error);
+    }
+  }, [loginPhase, status?.login?.error]);
+  const openBrowserLogin = (0, import_react.useCallback)(async () => {
+    setActionError("");
+    setNotice("");
+    setCookieError("");
+    setConfirmLogout(false);
+    setBusyFlag("login", true);
+    try {
+      const data = await api("/login/browser", { method: "POST", body: {} });
+      if (!mountedRef.current) return;
+      if (!data.ok) {
+        setActionError(data.error || "\u6253\u5F00\u8C46\u5305\u767B\u5F55\u7A97\u53E3\u5931\u8D25\u3002");
+        return;
+      }
+      setStatus((prev) => prev ? { ...prev, login: data.login } : prev);
+    } catch (error) {
+      if (mountedRef.current) setActionError(errorText(error, "\u6253\u5F00\u8C46\u5305\u767B\u5F55\u7A97\u53E3\u5931\u8D25\u3002"));
+    } finally {
+      if (mountedRef.current) setBusyFlag("login", false);
+    }
+  }, [setBusyFlag]);
+  const cancelBrowserLogin = (0, import_react.useCallback)(async () => {
+    setActionError("");
+    setBusyFlag("cancel", true);
+    try {
+      const data = await api("/login/cancel", { method: "POST", body: {} });
+      if (!mountedRef.current) return;
+      if (data.ok) setStatus((prev) => prev ? { ...prev, login: data.login } : prev);
+      else setActionError(data.error || "\u53D6\u6D88\u767B\u5F55\u5931\u8D25\u3002");
+    } catch (error) {
+      if (mountedRef.current) setActionError(errorText(error, "\u53D6\u6D88\u767B\u5F55\u5931\u8D25\u3002"));
+    } finally {
+      if (mountedRef.current) setBusyFlag("cancel", false);
+    }
+  }, [setBusyFlag]);
+  const submitCookie = (0, import_react.useCallback)(async () => {
+    if (!cookie.trim()) {
+      setCookieError("\u8BF7\u5148\u7C98\u8D34\u8C46\u5305\u7F51\u9875\u7684 Cookie\u3002");
+      return;
+    }
+    setCookieError("");
+    setActionError("");
+    setNotice("");
+    setBusyFlag("cookie", true);
+    try {
+      const data = await api("/login/cookie", { method: "POST", body: { cookie } });
+      if (!mountedRef.current) return;
+      if (!data.ok) {
+        setCookieError(data.error || "Cookie \u6821\u9A8C\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u540E\u91CD\u8BD5\u3002");
+        return;
+      }
+      setCookie("");
+      setShowCookie(false);
+      setNotice("Cookie \u767B\u5F55\u6210\u529F\uFF0C\u5DF2\u8FDE\u63A5\u5230\u8C46\u5305\u5DE5\u4F5C\u3002");
+      const refreshed = await refreshStatus(true);
+      if (refreshed?.loggedIn) {
+        loadedUidRef.current = refreshed.account?.uid || null;
+        loadQuota();
+        loadModels(true);
+      }
+    } catch (error) {
+      if (mountedRef.current) setCookieError(errorText(error, "Cookie \u767B\u5F55\u5931\u8D25\u3002"));
+    } finally {
+      if (mountedRef.current) setBusyFlag("cookie", false);
+    }
+  }, [cookie, refreshStatus, loadQuota, loadModels, setBusyFlag]);
+  const importFrom = (0, import_react.useCallback)(async (kind) => {
+    const busyKey = kind === "browser" ? "browserImport" : "desktopImport";
+    setActionError("");
+    setNotice("");
+    setBusyFlag(busyKey, true);
+    try {
+      const data = await api(kind === "browser" ? "/import/browser" : "/import/desktop", { method: "POST", body: {} });
+      if (!mountedRef.current) return;
+      if (!data.ok) {
+        setActionError(data.error || (kind === "browser" ? "\u4ECE\u672C\u673A\u6D4F\u89C8\u5668\u8BFB\u53D6\u767B\u5F55\u6001\u5931\u8D25\u3002" : "\u4ECE\u8C46\u5305\u5DE5\u4F5C\u5BA2\u6237\u7AEF\u8BFB\u53D6\u767B\u5F55\u6001\u5931\u8D25\u3002"));
+        return;
+      }
+      setNotice(kind === "browser" ? "\u5DF2\u4ECE\u672C\u673A\u6D4F\u89C8\u5668\u8BFB\u53D6\u8D26\u53F7\u5E76\u767B\u5F55\u3002" : "\u5DF2\u4ECE\u8C46\u5305\u5DE5\u4F5C\u5BA2\u6237\u7AEF\u8BFB\u53D6\u8D26\u53F7\u5E76\u767B\u5F55\u3002");
+      setActionError("");
+      const refreshed = await refreshStatus(true);
+      if (refreshed?.loggedIn) {
+        loadedUidRef.current = refreshed.account?.uid || null;
+        loadQuota();
+        loadModels(true);
+      }
+    } catch (error) {
+      if (mountedRef.current) setActionError(errorText(error, "\u8BFB\u53D6\u767B\u5F55\u6001\u5931\u8D25\u3002"));
+    } finally {
+      if (mountedRef.current) setBusyFlag(busyKey, false);
+    }
+  }, [refreshStatus, loadQuota, loadModels, setBusyFlag]);
+  const logout = (0, import_react.useCallback)(async () => {
+    setActionError("");
+    setNotice("");
+    setBusyFlag("logout", true);
+    try {
+      const data = await api("/logout", { method: "POST", body: {} });
+      if (!mountedRef.current) return;
+      if (!data.ok) {
+        setActionError(data.error || "\u9000\u51FA\u767B\u5F55\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002");
+        return;
+      }
+      setConfirmLogout(false);
+      loadedUidRef.current = null;
+      setQuota(null);
+      setQuotaError("");
+      setNotice("\u5DF2\u9000\u51FA\u767B\u5F55\uFF0C\u672C\u5730\u8D26\u53F7\u51ED\u636E\u5DF2\u79FB\u9664\u3002");
+      await refreshStatus(true);
+      loadModels(true);
+    } catch (error) {
+      if (mountedRef.current) setActionError(errorText(error, "\u9000\u51FA\u767B\u5F55\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002"));
+    } finally {
+      if (mountedRef.current) setBusyFlag("logout", false);
+    }
+  }, [refreshStatus, loadModels, setBusyFlag]);
+  const toggleModel = (0, import_react.useCallback)(async (model, hidden) => {
+    if (busyModel) return;
+    setModelsError("");
+    setBusyModel(model.id);
+    setModels((prev) => (prev ?? []).map((m) => m.id === model.id ? { ...m, hidden } : m));
+    try {
+      const data = await api("/models/visibility", { method: "POST", body: { id: model.id, hidden } });
+      if (!mountedRef.current) return;
+      if (!data.ok) {
+        setModels((prev) => (prev ?? []).map((m) => m.id === model.id ? { ...m, hidden: !hidden } : m));
+        setModelsError(data.error || "\u66F4\u65B0\u6A21\u578B\u663E\u793A\u72B6\u6001\u5931\u8D25\u3002");
+        return;
+      }
+      setStatus((prev) => {
+        if (!prev?.models) return prev;
+        const nextEnabled = (models ?? []).filter((m) => m.id === model.id ? !hidden : !m.hidden).length;
+        return { ...prev, models: { ...prev.models, enabledCount: nextEnabled } };
+      });
+    } catch (error) {
+      if (!mountedRef.current) return;
+      setModels((prev) => (prev ?? []).map((m) => m.id === model.id ? { ...m, hidden: !hidden } : m));
+      setModelsError(errorText(error, "\u66F4\u65B0\u6A21\u578B\u663E\u793A\u72B6\u6001\u5931\u8D25\u3002"));
+    } finally {
+      if (mountedRef.current) setBusyModel(null);
+    }
+  }, [busyModel, models]);
+  const saveModelLimits = (0, import_react.useCallback)(async (id2, patch) => {
+    if (busyModel) return false;
+    setBusyModel(id2);
+    setModelsError("");
+    setActionError("");
+    try {
+      const data = await api("/models/limits", {
+        method: "POST",
+        body: { id: id2, contextWindow: patch.contextWindow ?? null, maxTokens: patch.maxTokens ?? null }
+      });
+      if (!mountedRef.current) return false;
+      if (!data.ok) {
+        setModelsError(data.error || "\u4FDD\u5B58\u4E0A\u4E0B\u6587\u957F\u5EA6\u5931\u8D25\u3002");
+        return false;
+      }
+      if (data.model) {
+        setModels((prev) => (prev ?? []).map((model) => model.id === id2 ? data.model : model));
+      }
+      setNotice("\u5DF2\u66F4\u65B0\u6A21\u578B\u7684\u6700\u5927\u957F\u5EA6\u8BBE\u7F6E\uFF0CDSH \u4F1A\u7ACB\u5373\u6309\u65B0\u8BBE\u7F6E\u8BA1\u7B97\u4E0A\u4E0B\u6587\u9884\u7B97\u3002");
+      return true;
+    } catch (error) {
+      if (mountedRef.current) setModelsError(errorText(error, "\u4FDD\u5B58\u4E0A\u4E0B\u6587\u957F\u5EA6\u5931\u8D25\u3002"));
+      return false;
+    } finally {
+      if (mountedRef.current) setBusyModel(null);
+    }
+  }, [busyModel]);
+  const selectTab = (0, import_react.useCallback)((next) => setTab(next), []);
+  const onTabKeyDown = (0, import_react.useCallback)((event, index) => {
+    let next = -1;
+    if (event.key === "ArrowRight") next = (index + 1) % TAB_KEYS.length;
+    else if (event.key === "ArrowLeft") next = (index + TAB_KEYS.length - 1) % TAB_KEYS.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = TAB_KEYS.length - 1;
+    if (next < 0) return;
+    event.preventDefault();
+    selectTab(TAB_KEYS[next]);
+    const target = tabsRef.current?.querySelector(`#${CSS.escape(`${id}-${TAB_KEYS[next]}-tab`)}`);
+    target?.focus();
+  }, [id, selectTab]);
+  const loginActive = ACTIVE_PHASES.has(loginPhase);
+  if (isSummary) {
+    return /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-root dbw-summary" }, /* @__PURE__ */ import_react.default.createElement(BrandMark, { size: 20 }), /* @__PURE__ */ import_react.default.createElement("span", null, loggedIn ? "\u8D26\u53F7\u5DF2\u8FDE\u63A5\u3002\u5728\u8FD9\u91CC\u7BA1\u7406\u8C46\u5305\u5DE5\u4F5C\u767B\u5F55\u3001\u8BA2\u9605\u989D\u5EA6\u4E0E\u6A21\u578B\u76EE\u5F55\u3002" : "\u5728\u8FD9\u91CC\u626B\u7801\u767B\u5F55\u8C46\u5305\u5DE5\u4F5C\uFF0C\u7BA1\u7406\u8BA2\u9605\u989D\u5EA6\u4E0E\u6A21\u578B\u76EE\u5F55\u3002"));
+  }
+  return /* @__PURE__ */ import_react.default.createElement("section", { className: `dbw-root${embedded ? " dbw-root--embedded" : ""}`, "data-embedded": embedded ? "true" : void 0, "aria-label": "\u8C46\u5305\u5DE5\u4F5C\u8BBE\u7F6E" }, /* @__PURE__ */ import_react.default.createElement("header", { className: `dbw-header${embedded ? " dbw-header--embedded" : ""}` }, embedded ? null : /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-brand" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-logo" }, /* @__PURE__ */ import_react.default.createElement(BrandMark, { size: 36 })), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-brand-text" }, /* @__PURE__ */ import_react.default.createElement("h2", null, "\u8C46\u5305\u5DE5\u4F5C"), /* @__PURE__ */ import_react.default.createElement("p", null, "\u7528\u8C46\u5305\u5DE5\u4F5C\u8BA2\u9605\u989D\u5EA6\uFF0C\u5728 DSH \u4E2D\u76F4\u63A5\u8C03\u7528\u8C46\u5305\u3001DeepSeek\u3001Kimi\u3001GLM \u7B49\u6A21\u578B\u3002"))), /* @__PURE__ */ import_react.default.createElement(StatusChip, { status })), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-tabs", role: "tablist", "aria-label": "\u8C46\u5305\u5DE5\u4F5C\u8BBE\u7F6E", ref: tabsRef }, TAB_KEYS.map((key, index) => /* @__PURE__ */ import_react.default.createElement(
+    "button",
+    {
+      key,
+      type: "button",
+      role: "tab",
+      id: `${id}-${key}-tab`,
+      "aria-controls": `${id}-${key}`,
+      "aria-selected": tab === key,
+      tabIndex: tab === key ? 0 : -1,
+      className: "dbw-tab",
+      onClick: () => selectTab(key),
+      onKeyDown: (event) => onTabKeyDown(event, index)
+    },
+    TAB_LABELS[key],
+    key === "models" && models && models.length > 0 ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-tab-count" }, models.filter((m) => !m.hidden).length) : null
+  ))), /* @__PURE__ */ import_react.default.createElement(NoticeStack, { error: actionError, notice, onDismissError: () => setActionError(""), onDismissNotice: () => setNotice("") }), /* @__PURE__ */ import_react.default.createElement("div", { role: "tabpanel", id: `${id}-overview`, "aria-labelledby": `${id}-overview-tab`, hidden: tab !== "overview" }, statusError && !status ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-card dbw-fatal", role: "alert" }, /* @__PURE__ */ import_react.default.createElement(InfoIcon, { size: 20 }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("h3", null, "\u65E0\u6CD5\u52A0\u8F7D\u8C46\u5305\u5DE5\u4F5C\u72B6\u6001"), /* @__PURE__ */ import_react.default.createElement("p", null, statusError)), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--primary", onClick: () => {
+    setStatusError("");
+    void refreshStatus();
+  } }, "\u91CD\u8BD5")) : !status ? /* @__PURE__ */ import_react.default.createElement(LoadingView, null) : loginActive ? /* @__PURE__ */ import_react.default.createElement(LoginWaiting, { login: status.login, busy, onCancel: cancelBrowserLogin }) : loggedIn && status.account ? /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement(
+    AccountCard,
+    {
+      account: status.account,
+      busy,
+      confirmLogout,
+      setConfirmLogout,
+      onLogin: openBrowserLogin,
+      onLogout: logout
+    }
+  ), /* @__PURE__ */ import_react.default.createElement(QuotaCard, { quota, loading: quotaLoading, error: quotaError, onRefresh: loadQuota }), /* @__PURE__ */ import_react.default.createElement(
+    QuickStartCard,
+    {
+      models,
+      modelsMeta,
+      modelsLoading,
+      onRefreshModels: () => loadModels(true),
+      onOpenModels: () => selectTab("models")
+    }
+  ), /* @__PURE__ */ import_react.default.createElement(AcpStatusCard, { acp: status.acp, loading: modelsLoading, onRefresh: () => loadModels(true) }), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-security-line" }, /* @__PURE__ */ import_react.default.createElement(ShieldIcon, { size: 13 }), " \u51ED\u636E\u4EC5\u4FDD\u5B58\u5728\u672C\u673A\u4E3B\u8FDB\u7A0B\u7684\u52A0\u5BC6\u4FDD\u7BA1\u5E93\u4E2D\uFF0C\u754C\u9762\u4E0D\u4F1A\u63A5\u89E6 Cookie\u3002")) : /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement(
+    Onboarding,
+    {
+      login: status.login || { phase: "idle" },
+      busy,
+      showCookie,
+      setShowCookie,
+      cookie,
+      setCookie,
+      cookieError,
+      onSubmitCookie: submitCookie,
+      onLogin: openBrowserLogin,
+      onCancel: cancelBrowserLogin,
+      onImportBrowser: () => importFrom("browser"),
+      onImportDesktop: () => importFrom("desktop")
+    }
+  ), /* @__PURE__ */ import_react.default.createElement(AcpStatusCard, { acp: status.acp, loading: modelsLoading, onRefresh: () => loadModels(true) }))), /* @__PURE__ */ import_react.default.createElement("div", { role: "tabpanel", id: `${id}-models`, "aria-labelledby": `${id}-models-tab`, hidden: tab !== "models" }, tab === "models" ? /* @__PURE__ */ import_react.default.createElement(
+    ModelsTab,
+    {
+      status,
+      modelsMeta,
+      models,
+      loading: modelsLoading,
+      error: modelsError,
+      busyModel,
+      onRefresh: () => loadModels(true),
+      onToggle: toggleModel,
+      onSaveLimits: saveModelLimits,
+      onLogin: () => {
+        selectTab("overview");
+        openBrowserLogin();
+      },
+      onTab: selectTab
+    }
+  ) : null), /* @__PURE__ */ import_react.default.createElement("div", { role: "tabpanel", id: `${id}-about`, "aria-labelledby": `${id}-about-tab`, hidden: tab !== "about" }, tab === "about" ? /* @__PURE__ */ import_react.default.createElement(AboutTab, null) : null));
+}
+function SettingsNavIcon({ size = 16 }) {
+  return /* @__PURE__ */ import_react.default.createElement("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M5.5 5h13A3.5 3.5 0 0 1 22 8.5v7a3.5 3.5 0 0 1-3.5 3.5h-6L6 23v-4H5.5A3.5 3.5 0 0 1 2 15.5v-7A3.5 3.5 0 0 1 5.5 5Z", transform: "scale(.9) translate(1 0)" }), /* @__PURE__ */ import_react.default.createElement("circle", { cx: "8.5", cy: "11.3", r: "1.15", fill: "currentColor", stroke: "none" }), /* @__PURE__ */ import_react.default.createElement("circle", { cx: "12.8", cy: "11.3", r: "1.15", fill: "currentColor", stroke: "none" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "M9.3 14.3c1 1 3.3 1 4.3 0", strokeWidth: "1.5" }));
+}
+var inject = ["slots"];
+function apply(ctx) {
+  ctx.effect(() => {
+    if (typeof document === "undefined") return void 0;
+    const style = document.createElement("style");
+    style.dataset.plugin = NS;
+    style.textContent = client_default;
+    document.head.appendChild(style);
+    return () => {
+      style.remove();
+    };
+  }, `${NS}: styles`);
+  ctx.slots.inject("settings.section", () => ctx.slots.register({
+    name: "settings.section",
+    id: "doubao-work",
+    order: 16,
+    label: () => "\u8C46\u5305\u5DE5\u4F5C"
+  }, DoubaoWorkSection));
+  ctx.slots.inject("settings.section.icon", () => ctx.slots.register({
+    name: "settings.section.icon",
+    id: "doubao-work"
+  }, SettingsNavIcon));
+  ctx.slots.inject("plugins.bundle.config", () => ctx.slots.register({
+    name: "plugins.bundle.config",
+    key: "dsh-doubao-work",
+    inject: () => ({ embedded: true })
+  }, DoubaoWorkSection));
+}
+return module.exports;}});

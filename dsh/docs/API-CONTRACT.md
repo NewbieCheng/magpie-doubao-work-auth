@@ -1,0 +1,209 @@
+# 豆包工作插件 Host ↔ Client 契约（v1）
+
+所有接口都在 `/api/dsh-doubao-work` 下，只允许已认证 owner 访问；客户端使用 `fetch` + 同源 Cookie。
+响应统一 `application/json; charset=utf-8`，`Cache-Control: no-store`。
+POST 请求必须带 `Content-Type: application/json`，请求体是 JSON 对象。业务失败统一返回 HTTP 200 + `{ "ok": false, "error": "用户可读的中文错误" }`；参数/方法错误才返回 4xx。
+
+## GET `/status`
+
+```json
+{
+  "ok": true,
+  "version": "0.1.0",
+  "loggedIn": true,
+  "account": {
+    "uid": "1234567890",
+    "name": "用户昵称",
+    "profile": "browser-login",
+    "savedAt": 1766000000000,
+    "maskedUid": "12******90"
+  },
+  "login": {
+    "phase": "idle",
+    "startedAt": null,
+    "error": null,
+    "browserName": null
+  },
+  "models": {
+    "count": 12,
+    "enabledCount": 11,
+    "source": "live",
+    "updatedAt": 1766000000000
+  },
+  "acp": {
+    "installed": true,
+    "executable": "C:/Users/me/AppData/Local/doubao_cli/app/current/doubao.exe",
+    "count": 13,
+    "ready": true,
+    "probed": true,
+    "updatedAt": 1766000000000,
+    "error": null,
+    "loginRequired": false,
+    "autoApprove": true
+  }
+}
+```
+
+- `account` 未登录时为 `null`。
+- `login.phase` ∈ `idle | starting | waiting | verifying | saving | success | failed | cancelled`。
+  当 phase 为 `starting | waiting | verifying | saving` 时前端应轮询状态（约每 1s 一次）。
+  `browserName` 可能为 `"Microsoft Edge"` 或 `"Google Chrome"`。
+- `models.source` ∈ `live | unavailable | none`。`live` 表示最近一次成功读取到豆包账号返回的实时目录；未登录为 `none`（0 个模型，不展示写死的备用列表）；读取失败为 `unavailable`（0 个模型并带 warning，或保留上次成功的 live 缓存并带 warning）。
+- `acp` 描述本机官方豆包 CLI（ACP 通路）的状态：`installed` 是否检测到 CLI；`count` 为当前已探测到的 `acp-` 模型数；`loginRequired` 表示 CLI 已安装但尚未 `doubao login`；`autoApprove` 表示 CLI 工具授权沿用上游默认自动批准。ACP 模型独立于网页账号，未登录网页也可以出现。
+
+## POST `/login/browser`
+
+请求 `{}`。打开一个独立的豆包登录浏览器窗口（真实豆包登录页，可扫码/手机号/验证码登录），Host 在后台等待登录 Cookie；成功后自动校验、加密保存，并关闭登录窗口。
+
+```json
+{ "ok": true, "login": { "phase": "waiting", "startedAt": 1766000000000, "error": null, "browserName": "Microsoft Edge" } }
+```
+
+若已经在等待，会幂等返回当前登录状态；若已经登录，再调用表示「切换账号 / 重新登录」，新账号登录成功后成为当前账号。
+
+## POST `/login/cancel`
+
+请求 `{}`。取消正在进行的登录并关闭登录窗口：
+
+```json
+{ "ok": true, "login": { "phase": "cancelled", "startedAt": 1766000000000, "error": null, "browserName": "Microsoft Edge" } }
+```
+
+## POST `/login/cookie`
+
+请求 `{ "cookie": "sessionid=...; ..." }`（也支持只传 Cookie 头里的 `name=value; ...` 片段）。
+Host 校验凭据后保存账号。成功：
+
+```json
+{ "ok": true, "account": { "uid": "...", "name": "...", "profile": "cookie-import", "savedAt": 1766000000000, "maskedUid": "12******90" } }
+```
+
+失败：`{ "ok": false, "error": "读到的 Cookie 校验失败：..." }`。
+
+## POST `/import/browser`
+
+请求 `{}`。从本机已经开启调试端口的 Chrome/Edge 读取豆包 Cookie 并校验保存。返回同 `/login/cookie`。
+若没有可用端口或未登录，`{ "ok": false, "error": "..." }`。
+
+## POST `/import/desktop`
+
+请求 `{ "userDataDir": "", "profile": "auto" }`（均可选）。从本机豆包工作客户端读取登录态。返回同 `/login/cookie`。
+
+## POST `/logout`
+
+请求 `{}`。移除当前账号凭据并清空当前会话。返回 `{ "ok": true }`。
+
+## GET `/quota`
+
+实时读取豆包工作积分额度（Host 每次调用上游）。成功：
+
+```json
+{
+  "ok": true,
+  "fetchedAt": 1766000000000,
+  "account": { "uid": "...", "name": "...", "maskedUid": "..." },
+  "plan": "豆包工作 · 订阅版",
+  "user": "用户昵称",
+  "until": "2027-01-01T00:00:00.000Z",
+  "windows": [
+    {
+      "name": "订阅额度",
+      "used": 0,
+      "amount": 0,
+      "limit": 500,
+      "unit": "积分",
+      "display": "0 / 500 积分",
+      "usedNote": "不足 1%",
+      "resetsAt": "2026-12-19T00:00:00.000Z",
+      "runsOutAt": null,
+      "runsOut": 123,
+      "aside": false,
+      "kind": "quota"
+    },
+    {
+      "name": "每日签到",
+      "display": "今日未签 · 可领 200 额度",
+      "kind": "checkin",
+      "checkin": { "state": "claimable", "text": "今日未签", "points": 200 }
+    }
+  ]
+}
+```
+
+说明：
+- `windows[].used` 为 `0..100` 的百分比；`amount`/`limit` 为积分数量；都可能缺省。
+- `resetsAt` 为订阅窗口重置时间；`runsOutAt` 为活动赠送额度到期时间；都是 ISO 字符串，可能缺省或为 `null`。
+- `checkin` 类的窗口用于展示每日签到状态（Host 只读，每日签到领取需要去豆包电脑版）。
+- 未登录或凭据过期：`{ "ok": false, "error": "请先登录豆包工作账号。", "code": "sign_in_required", "signIn": "expired" }`。
+
+## GET `/models`
+
+返回当前账号实时可用模型。该目录只来自当前账号的豆包工作返回（接口 + 网页 SSR），不再混入写死的基线目录；登录成功后自动读取，Host 每 5 分钟自动刷新，并会通过 `llm/models-updated` 通知 DSH。
+
+若安装了豆包 CLI 且已登录，返回的目录还会追加 ACP 本机模型（`transport: "acp"`，ID 以 `acp-` 开头）；这部分只依赖 CLI 登录，不要求网页账号登录。响应同时带当前 `acp` 状态对象。
+
+未登录：`{ "ok": true, "source": "none", "updatedAt": 1766000000000, "models": [] }`。
+
+已登录且读取成功：
+
+```json
+{
+  "ok": true,
+  "source": "live",
+  "updatedAt": 1766000000000,
+  "models": [
+    {
+      "id": "doubao-seed-2-1-pro",
+      "name": "豆包 2.1 Pro",
+      "rate": "0.01x",
+      "contextWindow": 262144,
+      "defaultContextWindow": 262144,
+      "maxTokens": null,
+      "contextOverridden": false,
+      "maxTokensOverridden": false,
+      "transport": "web",
+      "modalities": ["text", "image"],
+      "localFiles": false,
+      "code": "doubao-work",
+      "levels": ["low", "medium", "high", "auto"],
+      "defaultEffort": "auto",
+      "hidden": false
+    }
+  ]
+}
+```
+
+- `rate` 可为 `"0.01x"`、`"1x"`、`null`。
+- `contextWindow` 是生效的上下文窗口（默认来自上游，或被用户自定义覆盖）；`defaultContextWindow` 是上游返回的默认值。
+- `maxTokens` 是用户自定义的最大输出（tokens），`null` 表示使用上游默认；`contextOverridden` / `maxTokensOverridden` 表示对应字段是否被自定义。
+- `transport` 为 `web`（网页额度）或 `acp`（本机豆包 CLI）。ACP 模型 `modalities` 只有 `["text"]`，`localFiles: true`，`rate` 显示为 `"本机 CLI"`，`levels` 为空且不提供「调整长度」覆盖。
+- ACP 模型示例：`{ "id": "acp-kimi-k3-1-pro", "name": "Kimi K3.1 Pro · ACP", "rate": "本机 CLI", "transport": "acp", "modalities": ["text"], "localFiles": true, "contextWindow": 256000, ... }`。
+- `hidden` 为 `true` 的模型不会出现在对话的模型选择器中。
+- 实时读取失败时返回 `{ "ok": true, "source": "unavailable", "warning": "实时模型目录读取失败：...", "updatedAt": ..., "models": [] }`；如果此前成功读过实时目录，则保留上次成功的目录并在 `warning` 中说明刷新失败。不再回退到写死的基线模型。
+
+## POST `/models/visibility`
+
+请求 `{ "id": "模型 id", "hidden": true }`。更新模型是否在模型选择器中隐藏，并让 Host 通知 DSH 刷新模型目录。
+成功：`{ "ok": true }`；失败：`{ "ok": false, "error": "..." }`。
+
+## POST `/models/limits`
+
+请求 `{ "id": "模型 id", "contextWindow": 512000, "maxTokens": 65536 }`。两个字段都可省略；`null` 表示恢复上游默认。
+
+- `contextWindow`：整数，4000–4000000（tokens）；影响 DSH 的上下文预算、占用显示与自动压缩。
+- `maxTokens`：整数，64–1000000（tokens）；会作为 `resolveModel` 的 `defaultMaxTokens`，并在请求中作为 `max_tokens` 的上限。
+- 只影响发给模型的参数与 DSH 的预算，不改变豆包账号本身的实际能力；超过上游限制时请求仍可能被上游拒绝。
+- 设置按模型 ID 持久化到 `~/.dsh/doubao-work/settings.json` 的 `modelOverrides`，并在保存后通知 DSH 刷新模型元数据。
+
+成功：`{ "ok": true, "model": { ...更新后的模型对象 } }`；找不到模型或数值越界：`{ "ok": false, "error": "..." }`。
+
+## UI 行为约定
+
+1. 对话框/设置面板打开时加载 `/status`；已登录则同时加载 `/quota` 与 `/models`。
+2. 未登录或登录阶段处于进行中时，以约 1s 间隔轮询 `/status`；登录成功（`loggedIn: true` 且不再是进行中）后刷新额度与模型。
+3. 「扫码登录豆包」调用 POST `/login/browser`；随后展示等待扫码/在豆包窗口完成登录的引导和「取消登录」按钮。
+4. 所有写操作、错误与加载状态都要有可见反馈；按钮在请求中禁用，避免重复提交。
+5. Cookie 输入只用于提交，不回显、不写 localStorage。
+6. 退出登录前需要二次确认（在 UI 内联确认即可，不用浏览器 `confirm`）。
+7. 「模型」标签页未登录时不展示任何写死的模型，只显示扫码登录入口；登录后展示账号实时返回的目录，每行可打开「调整长度」编辑器自定义上下文窗口与最大输出，可一键恢复上游默认。
+8. 本机 CLI 的状态卡片同时出现在概览与模型标签页，提供安装 / 登录命令提示与「刷新模型目录」按钮。网页未登录但已有 ACP 模型时，「模型」标签页正常列出 ACP 模型并提示网页账号未登录。

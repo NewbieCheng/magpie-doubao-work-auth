@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "豆包工作",
+    "description": "用豆包工作订阅额度在 DSH 中调用豆包、DeepSeek、Kimi、GLM 等模型，无需 API Key。支持扫码/浏览器登录、实时额度与动态模型目录；安装官方豆包 CLI 后还能用 · ACP 本机模型读写项目文件。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

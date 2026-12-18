@@ -1,0 +1,220 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const dir = await mkdtemp(join(tmpdir(), 'dsh-doubao-accounts-'))
+process.env.DSH_DOUBAO_DATA_DIR = dir
+const { AccountManager, normalizeQuotaForUi } = await import('../src/accounts.js')
+
+test.after(async () => { await rm(dir, { recursive: true, force: true }) })
+
+function liveCatalogModels(manager, catalog) {
+  return [...catalog].map(([id, model]) => manager._publicModel(id, model, manager.hiddenSet()))
+}
+
+function liveResult(manager, catalog) {
+  return {
+    ok: true,
+    source: 'live',
+    updatedAt: Date.now(),
+    models: liveCatalogModels(manager, catalog),
+    catalog,
+  }
+}
+
+test('logged-out state exposes no hardcoded models and no session', async () => {
+  let modelEvents = 0
+  const manager = new AccountManager({ onModelsChanged: () => { modelEvents += 1 } })
+  const status = await manager.getStatus()
+  assert.equal(status.loggedIn, false)
+  assert.equal(status.account, null)
+  assert.equal(status.login.phase, 'idle')
+  assert.equal(status.models.source, 'none')
+  assert.equal(status.models.count, 0)
+
+  const quota = await manager.readQuota()
+  assert.equal(quota.ok, false)
+  assert.equal(quota.code, 'sign_in_required')
+
+  await assert.rejects(() => manager.getSession(), (error) => error.code === 'sign_in_required')
+  const publicModels = await manager.getPublicModels()
+  assert.equal(publicModels.ok, true)
+  assert.equal(publicModels.source, 'none')
+  assert.deepEqual(publicModels.models, [])
+  assert.equal(modelEvents, 0)
+  manager.dispose()
+})
+
+test('live catalog replaces baseline and unavailable catalog stays empty', async () => {
+  const manager = new AccountManager({ onModelsChanged: () => {} })
+  await manager.ensureReady()
+  manager.account = { uid: 'u1', name: 'Test', maskedUid: 'u*', savedAt: 1, profile: 'test' }
+  const liveCatalog = new Map([
+    ['qa-live-only', { name: '实时唯一模型', context: 512000, levels: { low: {}, high: {} }, defaultEffort: 'high', rate: 0.5 }],
+  ])
+  manager.getSession = async () => ({
+    catalogSource: 'live',
+    async models() { return liveCatalog },
+  })
+  const live = await manager.getModels({ force: true })
+  assert.equal(live.source, 'live')
+  assert.equal(live.models.length, 1)
+  assert.equal(live.models[0].id, 'qa-live-only')
+  assert.equal(live.models[0].contextWindow, 512000)
+  assert.equal(live.models[0].defaultContextWindow, 512000)
+  assert.equal(live.models[0].maxTokens, null)
+
+  manager.modelsCache = null
+  manager.getSession = async () => ({
+    catalogSource: 'baseline',
+    async models() { return new Map([['fallback-only', { name: '不应出现', context: 1000, levels: {} }]]) },
+  })
+  const unavailable = await manager.getModels({ force: true })
+  assert.equal(unavailable.source, 'unavailable')
+  assert.equal(unavailable.models.length, 0)
+  assert.match(unavailable.warning, /没有返回模型目录|没有返回/)
+
+  manager.modelsCache = null
+  manager.getSession = async () => ({ async models() { throw new Error('network down') } })
+  const failed = await manager.getModels({ force: true })
+  assert.equal(failed.source, 'unavailable')
+  assert.equal(failed.models.length, 0)
+  assert.match(failed.warning, /network down/)
+  manager.dispose()
+})
+
+test('setModelVisibility persists and emits a model update', async () => {
+  let modelEvents = 0
+  const manager = new AccountManager({ onModelsChanged: () => { modelEvents += 1 } })
+  await manager.ensureReady()
+  const catalog = new Map([
+    ['seed-lite-7b', { name: '豆包 2.1 Lite', context: 256000, levels: { low: {}, medium: {}, high: {} }, defaultEffort: 'high', rate: 0.01 }],
+    ['deepseek-v4-1-flash', { name: 'DeepSeek V4.1 Flash', context: 300000, levels: { low: {}, high: {} }, defaultEffort: 'high', rate: 0.01 }],
+  ])
+  manager.modelsCache = liveResult(manager, catalog)
+  manager.getModels = async () => manager.modelsCache
+
+  const result = await manager.setModelVisibility('seed-lite-7b', true)
+  assert.deepEqual(result, { ok: true })
+  assert.equal(modelEvents, 1)
+  assert.equal((await manager.getPublicModels()).models.find((m) => m.id === 'seed-lite-7b').hidden, true)
+  let raw = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'))
+  assert.deepEqual(raw.hiddenModels, ['seed-lite-7b'])
+  const unknown = await manager.setModelVisibility('not-a-model', true)
+  assert.equal(unknown.ok, false)
+  manager.dispose()
+})
+
+test('setModelLimits persists context/max output overrides, updates cache, and can reset', async () => {
+  let modelEvents = 0
+  const manager = new AccountManager({ onModelsChanged: () => { modelEvents += 1 } })
+  await manager.ensureReady()
+  const catalog = new Map([
+    ['deepseek-v4-1-flash', { name: 'DeepSeek V4.1 Flash', context: 300000, levels: { low: {}, high: {} }, defaultEffort: 'high', rate: 0.01 }],
+  ])
+  manager.modelsCache = liveResult(manager, catalog)
+  manager.getModels = async () => manager.modelsCache
+
+  const saved = await manager.setModelLimits('deepseek-v4-1-flash', { contextWindow: 512000, maxTokens: 32768 })
+  assert.equal(saved.ok, true)
+  assert.equal(saved.model.contextWindow, 512000)
+  assert.equal(saved.model.defaultContextWindow, 300000)
+  assert.equal(saved.model.contextOverridden, true)
+  assert.equal(saved.model.maxTokens, 32768)
+  assert.equal(saved.model.maxTokensOverridden, true)
+  assert.equal(modelEvents, 1)
+  const raw = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'))
+  assert.deepEqual(raw.modelOverrides, { 'deepseek-v4-1-flash': { contextWindow: 512000, maxTokens: 32768 } })
+
+  const invalid = await manager.setModelLimits('deepseek-v4-1-flash', { contextWindow: 100 })
+  assert.equal(invalid.ok, false)
+  const invalidOutput = await manager.setModelLimits('deepseek-v4-1-flash', { maxTokens: 12.5 })
+  assert.equal(invalidOutput.ok, false)
+  const unknown = await manager.setModelLimits('not-a-model', { maxTokens: 1024 })
+  assert.equal(unknown.ok, false)
+
+  const reset = await manager.setModelLimits('deepseek-v4-1-flash', { contextWindow: null, maxTokens: null })
+  assert.equal(reset.ok, true)
+  assert.equal(reset.model.contextWindow, 300000)
+  assert.equal(reset.model.maxTokens, null)
+  assert.equal(reset.model.contextOverridden, false)
+  assert.equal(reset.model.maxTokensOverridden, false)
+  const rawAfter = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'))
+  assert.deepEqual(rawAfter.modelOverrides, {})
+
+  // A fresh manager loads the persisted overrides and validates bad stored values away.
+  await manager.setModelLimits('deepseek-v4-1-flash', { contextWindow: 640000, maxTokens: 16384 })
+  manager.dispose()
+  const reloaded = new AccountManager({ onModelsChanged: () => {} })
+  await reloaded.ensureReady()
+  assert.deepEqual(reloaded.settings.modelOverrides, { 'deepseek-v4-1-flash': { contextWindow: 640000, maxTokens: 16384 } })
+  reloaded.dispose()
+})
+
+test('normalizeQuotaForUi derives progress and checkin rows', () => {
+  const windows = normalizeQuotaForUi({
+    windows: [
+      { name: '订阅额度', amount: 110, limit: 550, display: '110 / 550 积分', resetsAt: '2026-12-19T00:00:00.000Z' },
+      { name: '活动赠送', amount: 5, limit: 1500, usedNote: '不足 1%' },
+      { name: '每日签到（今日未签 · 可领 200 额度）', usedNote: '请去豆包电脑版签' },
+      { name: '活动赠送 · 体验卡', amount: 3, limit: undefined, display: '剩 3 次' },
+    ],
+  })
+  assert.equal(windows[0].kind, 'quota')
+  assert.equal(windows[0].used, 20)
+  assert.equal(windows[1].used, 0)
+  assert.equal(windows[2].kind, 'checkin')
+  assert.equal(windows[2].display, '今日未签 · 可领 200 额度')
+  assert.equal(windows[2].checkin.note, '请去豆包电脑版签')
+  assert.equal(windows[3].kind, 'quota')
+  assert.equal(windows[3].used, undefined)
+})
+
+test('ACP models merge into catalog without a web account and keep local transport', async () => {
+  let probes = 0
+  const acp = {
+    installed: () => true,
+    async models() { probes += 1; return [{ modelId: 'kimi-cli', name: 'Kimi K3.1 Pro' }] },
+    publicModels: () => [{ id: 'acp-kimi-cli', name: 'Kimi K3.1 Pro · ACP', transport: 'acp', acpModelId: 'kimi-cli', code: 'doubao-cli' }],
+    status: () => ({ installed: true, executable: 'C:/doubao.exe', count: 1, ready: true, probed: true, updatedAt: Date.now(), error: null, loginRequired: false, autoApprove: true }),
+  }
+  const manager = new AccountManager({ acp, onModelsChanged: () => {} })
+  const status = await manager.getStatus()
+  assert.equal(status.loggedIn, false)
+  assert.equal(status.acp.installed, true)
+  const result = await manager.getModels({ force: true })
+  assert.equal(result.source, 'live')
+  assert.equal(result.models.length, 1)
+  const model = result.models[0]
+  assert.equal(model.id, 'acp-kimi-cli')
+  assert.equal(model.transport, 'acp')
+  assert.deepEqual(model.modalities, ['text'])
+  assert.equal(model.localFiles, true)
+  assert.equal(model.rate, '本机 CLI')
+  assert.equal(model.contextWindow, 256000)
+  assert.deepEqual(model.levels, [])
+  assert.equal(probes, 1)
+  assert.deepEqual((await manager.getPublicModels()).acp.count, 1)
+  const hidden = await manager.setModelVisibility('acp-kimi-cli', true)
+  assert.equal(hidden.ok, true)
+  assert.equal(manager.modelsCache.models[0].hidden, true)
+  await manager.setModelVisibility('acp-kimi-cli', false)
+  manager.dispose()
+})
+
+test('ACP unavailable state is reported when CLI is installed but has no models', async () => {
+  const acp = {
+    installed: () => true,
+    async models() { return [] },
+    publicModels: () => [],
+    status: () => ({ installed: true, executable: 'C:/doubao.exe', count: 0, ready: false, probed: true, updatedAt: Date.now(), error: 'login_required: 当前未登录', loginRequired: true, autoApprove: true }),
+  }
+  const manager = new AccountManager({ acp })
+  const result = await manager.getModels({ force: true })
+  assert.equal(result.source, 'unavailable')
+  assert.deepEqual(result.models, [])
+  assert.match(result.warning, /ACP|CLI|登录/i)
+  manager.dispose()
+})

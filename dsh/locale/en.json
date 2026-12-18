@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Doubao Work",
+    "description": "Use your Doubao Work subscription models in DeepSeek Harness with no API key. Includes QR/browser sign-in, live quota, and a live model catalog. With the official Doubao CLI installed, local · ACP models can also read and write project files.",
+    "detail": "docs/DETAIL.md"
+  }
+}
