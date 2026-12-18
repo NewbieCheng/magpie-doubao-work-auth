@@ -178,13 +178,13 @@ const acpModels = [{
   contextWindow: 256000, levels: [], defaultEffort: null, hidden: false,
 }]
 
-test('ACP models advertise text-only modality and local CLI badge', async () => {
+test('ACP models advertise text-only modality without duplicating a local CLI prefix badge', async () => {
   const adapter = makeHarness({ visibleModels: acpModels, acp: {} })
   const list = await adapter.listModels(ROUTE)
   assert.equal(list.length, 1)
   assert.deepEqual(list[0].inputModalities, ['text'])
-  assert.deepEqual(list[0].badge, { text: '本机 CLI', tone: 'info' })
-  assert.match(list[0].description, /本机 CLI/)
+  assert.equal('badge' in list[0], false)
+  assert.equal(list[0].description, '工具与权限跟随 DSH 会话')
   const info = await adapter.resolveModel(ROUTE, 'acp-kimi')
   assert.deepEqual(info.inputModalities, ['text'])
   assert.equal(info.reasoning, undefined)

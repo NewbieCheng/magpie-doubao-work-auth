@@ -5232,7 +5232,7 @@ var AccountManager = class {
     };
     return {
       ok: true,
-      version: "0.6.0",
+      version: "0.6.1",
       channels: { ...this.settings.channels },
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
@@ -5355,7 +5355,7 @@ var AcpClient = class {
     try {
       const info = await this.request("initialize", {
         protocolVersion: 1,
-        clientInfo: { name: "dsh-doubao-work", version: "0.6.0" },
+        clientInfo: { name: "dsh-doubao-work", version: "0.6.1" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
       }, START_TIMEOUT_MS);
       if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError("CLI \u63E1\u624B\u5931\u8D25\u6216\u534F\u8BAE\u7248\u672C\u4E0D\u517C\u5BB9\u3002", 502, "acp_protocol_error");
@@ -7076,7 +7076,7 @@ function nativeCliSystem(options) {
   return [...new Set(parts)].join("\n\n");
 }
 function rateBadge(model) {
-  if (model.transport === "acp") return { text: "\u672C\u673A CLI", tone: "info" };
+  if (model.transport === "acp") return void 0;
   if (!model.rate) return void 0;
   const tone = model.rate === "\u514D\u8D39" || model.rate === "0.01x" ? "success" : "neutral";
   return { text: model.rate, tone };
@@ -7179,7 +7179,7 @@ function createDoubaoAdapterClass({ LlmAdapter: LlmAdapter2, LlmError: LlmError2
           provider,
           id: model.id,
           name: modelName(model),
-          description: acp ? "\u672C\u673A CLI \xB7 \u5DE5\u5177\u6743\u9650\u8DDF\u968F DSH \u4F1A\u8BDD" : model.rate ? `\u8C46\u5305\u5DE5\u4F5C \xB7 ${model.rate} \u500D\u7387` : "\u8C46\u5305\u5DE5\u4F5C",
+          description: acp ? "\u5DE5\u5177\u4E0E\u6743\u9650\u8DDF\u968F DSH \u4F1A\u8BDD" : model.rate ? `\u8C46\u5305\u5DE5\u4F5C \xB7 ${model.rate} \u500D\u7387` : "\u8C46\u5305\u5DE5\u4F5C",
           inputModalities: acp ? ["text"] : ["text", "image"],
           ...rateBadge(model) ? { badge: rateBadge(model) } : {}
         };

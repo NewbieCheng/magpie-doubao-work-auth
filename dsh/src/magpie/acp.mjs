@@ -153,7 +153,7 @@ export class AcpClient {
     try {
       const info = await this.request('initialize', {
         protocolVersion: 1,
-        clientInfo: { name: 'dsh-doubao-work', version: '0.6.0' },
+        clientInfo: { name: 'dsh-doubao-work', version: '0.6.1' },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       }, START_TIMEOUT_MS)
 

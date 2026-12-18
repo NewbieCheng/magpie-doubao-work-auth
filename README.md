@@ -16,7 +16,7 @@
 
 </div>
 
-> **DeepSeek Harness 插件 · v0.6.0**　[安装包与发布说明](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases/tag/dsh-v0.6.0) · [使用指南](dsh/README.md)
+> **DeepSeek Harness 插件 · v0.6.1**　[安装包与发布说明](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases/tag/dsh-v0.6.1) · [使用指南](dsh/README.md)
 >
 > **新版**：DSH 完整系统提示通过官方 ACP `systemPrompt` 覆盖发给 CLI；CLI 原生工具活动立即中止本轮（fail-closed），工具只通过按步骤绑定的反向 MCP 桥交由 DSH 审批执行；提示或工具目录变化自动重连并保留会话。
 >

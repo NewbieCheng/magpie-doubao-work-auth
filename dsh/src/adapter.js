@@ -71,7 +71,9 @@ export function nativeCliSystem(options) {
 }
 
 function rateBadge(model) {
-  if (model.transport === 'acp') return { text: '本机 CLI', tone: 'info' }
+  // CLI models are already identified by their "· CLI" name suffix.
+  // Do not add a second "本机 CLI" badge in the DSH model picker.
+  if (model.transport === 'acp') return undefined
   if (!model.rate) return undefined
   const tone = model.rate === '免费' || model.rate === '0.01x' ? 'success' : 'neutral'
   return { text: model.rate, tone }
@@ -188,7 +190,7 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
           id: model.id,
           name: modelName(model),
           description: acp
-            ? '本机 CLI · 工具权限跟随 DSH 会话'
+            ? '工具与权限跟随 DSH 会话'
             : (model.rate ? `豆包工作 · ${model.rate} 倍率` : '豆包工作'),
           inputModalities: acp ? ['text'] : ['text', 'image'],
           ...(rateBadge(model) ? { badge: rateBadge(model) } : {}),
