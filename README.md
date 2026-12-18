@@ -16,13 +16,13 @@
 
 </div>
 
-> **DeepSeek Harness 插件 · v0.4.2**　[安装包与发布说明](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases/tag/dsh-v0.4.2) · [使用指南](dsh/README.md)
+> **DeepSeek Harness 插件 · v0.5.0**　[安装包与发布说明](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases/tag/dsh-v0.5.0) · [使用指南](dsh/README.md)
 >
-> **新版**：独立启停网页与 CLI 接入、切换和停用网页账号、按账号批量管理模型，支持上下文长度及最大输出设置（CLI 为软预算）。
+> **新版**：原生 ACP 会话 + 按当前 DSH 代理步骤绑定的反向 MCP 工具桥。移除脆弱的 JSON 提示词提案；DSH 工具、团队与子代理工具回调正式执行器，辅助调用独立隔离。
 >
 > 本分支保留上游 `next`（0.6.0-rc.1），并在 `dsh/` 提供豆包工作插件。新版优先接入官方 CLI，支持扫码登录、模型与推理档位选择、网页多账号切换、订阅额度和本地用量统计。DSH 工具提案为实验功能。
 >
-> **下一步：[v0.5.0 图片生成计划](dsh/README.md#下一步计划v050-图片生成)**。将先核实账号能力和计费，再接入文生图、参考图编辑、对话内预览与保存。当前版本支持网页图片输入，尚不支持生图。
+> **下一步：[v0.6.0 图片生成计划](dsh/README.md#下一步计划v060-图片生成)**。将先核实账号能力和计费，再接入文生图、参考图编辑、对话内预览与保存。当前版本支持网页图片输入，尚不支持生图。
 
 以下为上游 magpie 的原始说明。
 

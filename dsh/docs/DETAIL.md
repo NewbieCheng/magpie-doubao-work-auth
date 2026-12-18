@@ -24,7 +24,7 @@ npm i -g @bytedance/doubao-cli
 doubao login
 ```
 
-Scan the official CLI QR code in settings or verify a terminal login. Select a text-only `· CLI` model and effort. DSH tools (experimental) accept only new proposals. In optional CLI tool mode, full access with no prompts grants CLI requests; restricted sessions use DSH tools. CLI operations that do not request approval are not sandboxed by this plugin. Use trusted projects only.
+Scan the official CLI QR code in settings or verify a terminal login. Select a text-only `· CLI` model and effort. The official ACP session runs the agent loop; tools admitted for the current DSH agent step are exposed through a reverse MCP bridge and executed by DSH with the initiating agent, tool set, step and abort signal. Team, subagent and messaging tools use this same path when admitted. Native CLI tools that request approval are denied. Read-only native calls that never ask may still run inside the CLI; forwarding DSH instructions discourages this but is not a kernel sandbox. Choose a web model for image input.
 
 ### Using it in a conversation
 
@@ -35,6 +35,6 @@ After signing in, return to the conversation and pick a model under the **Doubao
 - Login cookies never leave the DSH host process; they are stored encrypted under `~/.dsh/doubao-work/vault` and are not written to browser storage.
 - Claim check-in rewards in the desktop app. Multiple web accounts are retained; CLI uses one shared sign-in.
 - Images inside tool results are not currently forwarded as native image input. If Doubao asks for human verification or cools down, follow the on-screen message and retry later.
-- CLI sessions are isolated per DSH session, directory, model, effort and tool mode. The idle timeout defaults to 3 minutes and can be tuned with `DOUBAO_ACP_IDLE_MS`.
+- Native sessions are isolated per DSH agent session, directory and purpose. Switching model or effort reuses the native conversation; auxiliary calls use separate processes. The idle timeout defaults to 3 minutes and can be tuned with `DOUBAO_ACP_IDLE_MS`. Team/subagent forwarding is covered by isolated contract tests; full live-model team validation remains a known gap.
 
 Protocol implementation derived from the open-source [magpie-doubao-work-auth](https://github.com/miaocell/magpie-doubao-work-auth) project (MIT License), adapted into a native DSH provider and settings surface.

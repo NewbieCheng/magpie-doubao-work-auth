@@ -58,7 +58,7 @@ function publicMessage(error) {
 export function registerRoutes({ ctx, manager, cli, activity, route, logger = console }) {
   const connection = ctx.connection ?? ctx.get?.('connection')
   const snapshot = (qr = false) => {
-    const state = { ...cli.status(), toolMode: manager.settings?.toolMode ?? 'dsh' }
+    const state = { ...cli.status(), execution: 'reverse-mcp' }
     if (state.loggedIn && manager.account?.uid && cli.identity === createHash('sha256').update(String(manager.account.uid)).digest('hex')) {
       state.matchingWebUid = manager.account.uid
     }
@@ -150,16 +150,7 @@ export function registerRoutes({ ctx, manager, cli, activity, route, logger = co
           await manager.getModels({ force: true })
           return sendJson(res, 200, snapshot())
         case '/cli/mode':
-          if (!['cli', 'dsh'].includes(body.mode)) throw httpError(400, '无效工具模式。')
-          await manager._mutate(async () => {
-            if (manager.settings.toolMode === body.mode) return
-            const previous = manager.settings.toolMode
-            manager.settings.toolMode = body.mode
-            try { await manager.saveSettings() } catch (error) { manager.settings.toolMode = previous; throw error }
-            activity.reset()
-            manager.invalidateCli()
-          })
-          return sendJson(res, 200, snapshot())
+          throw httpError(410, '工具由反向 MCP 工具桥统一执行，不再使用旧工具模式。')
         case '/cli/permission':
           if (!activity.decide(body.id, body.allow)) throw httpError(409, '该审批不存在或已结束。')
           return sendJson(res, 200, { ok: true, pending: activity.pending() })

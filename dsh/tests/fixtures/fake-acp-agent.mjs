@@ -20,6 +20,23 @@ let turn = 0
 let loaded = false
 let nextServerRequestId = 9000
 const answered = new Map()
+let fakeModels = []
+try { fakeModels = JSON.parse(process.env.FAKE_ACP_MODELS || '[]') } catch { fakeModels = [] }
+let currentModel = flag('--model') || fakeModels[0]?.modelId
+let currentEffort = flag('--effort') || fakeModels.find(m => m.modelId === currentModel)?.defaultEffort
+let lastMcpServers = []
+const catalog = () => fakeModels.length ? fakeModels : (currentModel ? [{ modelId: currentModel, levels: ['low', 'medium', 'high', 'max'], defaultEffort: currentEffort }] : [])
+function configOptions() {
+  const options = []
+  const models = catalog()
+  if (models.length) {
+    const model = models.find(m => m.modelId === currentModel)
+    options.push({ id: 'model', name: 'Model', currentValue: flag('--report-model') || currentModel, availableModels: models })
+    if ((model?.levels ?? model?.efforts)?.length || flag('--report-effort')) options.push({ id: 'effort', name: 'Effort', currentValue: flag('--report-effort') || currentEffort, options: (model?.levels ?? model?.efforts ?? []).map(level => ({ value: level })) })
+  }
+  options.push({ id: '_permissions', currentValue: flag('--report-mode') || 'ask_always' })
+  return options
+}
 
 function send(object) {
   stdout.write(JSON.stringify(object) + '\n')
@@ -90,15 +107,8 @@ stdin.on('data', async (chunk) => {
       }
       const sessionId = 'fake-session-1'
       // DSH 插件 fork：用 FAKE_ACP_MODELS 注入模型目录，供 AcpManager 集成测试验证。
-      let fakeModels = []
-      try { fakeModels = JSON.parse(process.env.FAKE_ACP_MODELS || '[]') } catch { fakeModels = [] }
-      const configOptions = fakeModels.length
-        ? [{ id: 'model', name: 'Model', currentValue: flag('--model') || fakeModels[0].modelId, availableModels: fakeModels }]
-        : []
-      if (flag('--report-model')) configOptions.push({ id: 'model', currentValue: flag('--report-model') })
-      if (flag('--report-effort')) configOptions.push({ id: 'effort', currentValue: flag('--report-effort') })
-      configOptions.push({ id: '_permissions', currentValue: flag('--report-mode') || 'ask_always' })
-      send({ jsonrpc: '2.0', id, result: { sessionId, modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Always ask' }] }, configOptions } })
+      lastMcpServers = Array.isArray(params.mcpServers) ? params.mcpServers.map(server => server.name) : []
+      send({ jsonrpc: '2.0', id, result: { sessionId, modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Always ask' }] }, configOptions: configOptions() } })
       notify('session/update', {
         sessionId,
         update: { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'init', description: 'x' }] },
@@ -114,17 +124,34 @@ stdin.on('data', async (chunk) => {
         send({ jsonrpc: '2.0', id, error: { code: -32901, message: 'Session not found' } })
         continue
       }
-      send({ jsonrpc: '2.0', id, result: { modes: { currentModeId: 'default', availableModes: [] }, configOptions: [{ id: '_permissions', currentValue: 'ask_always' }] } })
+      lastMcpServers = Array.isArray(params.mcpServers) ? params.mcpServers.map(server => server.name) : []
+      send({ jsonrpc: '2.0', id, result: { modes: { currentModeId: 'default', availableModes: [] }, configOptions: configOptions() } })
+      continue
+    }
+
+    if (method === 'session/set_config_option') {
+      if (params?.configId === 'model') {
+        if (!catalog().some(m => m.modelId === params.value)) { send({ jsonrpc: '2.0', id, error: { code: -32602, message: 'Unknown model.' } }); continue }
+        currentModel = params.value
+        currentEffort = catalog().find(m => m.modelId === currentModel)?.defaultEffort ?? currentEffort
+      } else if (params?.configId === 'effort') {
+        const levels = catalog().find(m => m.modelId === currentModel)?.levels ?? catalog().find(m => m.modelId === currentModel)?.efforts
+        if (!levels?.includes(params.value)) { send({ jsonrpc: '2.0', id, error: { code: -32602, message: 'Unknown configuration.' } }); continue }
+        currentEffort = params.value
+      } else { send({ jsonrpc: '2.0', id, error: { code: -32602, message: 'Unknown configuration.' } }); continue }
+      if (params.thenFail) { /* test hook unused by real requests */ }
+      send({ jsonrpc: '2.0', id, result: { configOptions: configOptions() } })
       continue
     }
 
     if (method === 'session/prompt') {
       const text = params?.prompt?.[0]?.text ?? ''
       const sessionId = params.sessionId
+      const commandText = text.trim().split(/\r?\n/).at(-1).trim()
       turn++
-      if (text === 'probe' || text === 'fs-check') {
-        const reply = { pid: process.pid, model: flag('--model'), effort: flag('--effort'), cwd: process.cwd(), turn, loaded, clientCapabilities }
-        if (text === 'fs-check') {
+      if (commandText === 'probe' || commandText === 'fs-check') {
+        const reply = { pid: process.pid, model: currentModel, effort: currentEffort, argvModel: flag('--model'), cwd: process.cwd(), turn, loaded, clientCapabilities, mcpServers: lastMcpServers }
+        if (commandText === 'fs-check') {
           reply.read = await askClient('fs/read_text_file', { sessionId, path: 'fake.txt' })
           reply.write = await askClient('fs/write_text_file', { sessionId, path: 'fake.txt', content: 'DENIED' })
         }
@@ -132,7 +159,7 @@ stdin.on('data', async (chunk) => {
         send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } })
         continue
       }
-      if (text === 'hang') continue
+      if (commandText === 'hang') continue
 
       if (mode === 'slow') continue // 永不返回，测超时
 
@@ -214,8 +241,23 @@ stdin.on('data', async (chunk) => {
         continue
       }
 
+      if (/mcp-write/i.test(commandText)) {
+        const toolCallId = 'mcp-tc-1'
+        const toolCall = { toolCallId, title: 'dsh_tools / edit', kind: 'other', rawInput: { path: 'x' } }
+        notify('session/update', { sessionId, update: { sessionUpdate: 'tool_call', ...toolCall, status: 'pending' } })
+        const decision = await askClient('session/request_permission', {
+          sessionId, toolCall,
+          options: [{ optionId: 'allow_once', name: 'Allow once', kind: 'allow_once' }, { optionId: 'reject_once', name: 'Reject', kind: 'reject_once' }],
+        })
+        const approved = decision?.outcome?.outcome === 'selected' && decision.outcome.optionId === 'allow_once'
+        notify('session/update', { sessionId, update: { sessionUpdate: 'tool_call_update', toolCallId, kind: 'other', status: approved ? 'completed' : 'failed' } })
+        notify('session/update', { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: approved ? 'MCP_OK' : 'MCP_DENIED' } } })
+        send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } })
+        continue
+      }
+
       // 提到「写」「write」就发一次授权请求，模拟 write 工具
-      if (/写|write/i.test(text)) {
+      if (/^(?:写|write)/i.test(commandText)) {
         const toolCallId = 'tc-1'
         notify('session/update', {
           sessionId,

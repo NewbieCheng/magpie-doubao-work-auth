@@ -5,7 +5,6 @@
  * 图片上传、上下文复用、额度墙冷却），这里只负责 DSH 词汇的进出转换。
  */
 import { BASE } from './magpie/session.mjs'
-import { proposalFor, proposalEvents } from './proposal.js'
 import { buildUpstreamBody, parseSseEvents, openAiEventsToChunks, lastUserTextFromMessages } from './conversion.js'
 
 export const ROUTE = 'doubao-work'
@@ -20,6 +19,39 @@ const EFFORT_LABELS = {
   xhigh: '超高',
   max: '最高',
   auto: '自动',
+}
+
+function textOf(content) {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content.filter(block => block?.type === 'text').map(block => String(block.text ?? '')).join('\n\n')
+}
+
+/**
+ * Native CLI sessions own their conversation history. Send only the current
+ * DSH turn after the last assistant reply; auxiliary callers with no assistant
+ * history send all their user messages on their isolated session.
+ */
+export function nativeCliPrompt(options) {
+  const messages = Array.isArray(options.messages) ? options.messages : []
+  let lastAssistant = -1
+  for (let i = messages.length - 1; i >= 0; i -= 1) if (messages[i]?.role === 'assistant') { lastAssistant = i; break }
+  const fresh = messages.slice(lastAssistant + 1)
+  const parts = []
+  for (const message of fresh) {
+    if (Array.isArray(message?.content) && message.content.some(block => block?.type === 'image')) {
+      throw Object.assign(new Error('本机 CLI 模型只支持文本输入；需要图片输入请选择网页模型。'), { code: 'UNSUPPORTED_CONTENT' })
+    }
+    if (message?.role === 'user') {
+      const text = textOf(message.content)
+      if (text.trim()) parts.push(text)
+    } else if (message?.role === 'assistant') {
+      const text = textOf(message.content)
+      if (text.trim()) parts.push(`[之前的助手回复]\n${text}`)
+    }
+  }
+  if (!parts.length) parts.push(lastUserTextFromMessages(messages))
+  return parts.join('\n\n')
 }
 
 function rateBadge(model) {
@@ -159,7 +191,6 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
       let failure
       const start = Date.now()
       const mark = label => activity?.record('stream', label, options.sessionId, `${options.model} · ${Date.now() - start} ms`)
-      let plan
       let usageAccount
       try {
         if (options.provider !== ROUTE) {
@@ -178,29 +209,29 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
         }
         let response
         if (model.transport === 'acp') {
-          // CLI owns its native session. In proposal mode DSH owns the tool loop.
+          // Native CLI agent loop; every tool call comes back through the step-bound reverse MCP bridge.
           if (!manager.acp) throw new LlmError('本机 CLI 尚未初始化。', 'UNKNOWN')
-          if (!lastUserTextFromMessages(options.messages).trim()) {
-            throw new LlmError('本机 CLI 只支持文本输入，请在最后一条消息里输入文字。', 'UNSUPPORTED_CONTENT')
-          }
+          let prompt
+          try { prompt = nativeCliPrompt(options) }
+          catch (error) { throw new LlmError(error.message, error.code || 'UNSUPPORTED_CONTENT') }
+          if (!prompt.trim()) throw new LlmError('本机 CLI 只支持文本输入，请在最后一条消息里输入文字。', 'UNSUPPORTED_CONTENT')
           const cwd = resolveWorkDir?.(options.sessionId)
           if (!cwd || !options.sessionId) throw new LlmError('CLI 需要绑定本机 DSH 会话与项目目录。', 'INVALID_REQUEST')
           const policy = policyFor?.(options.sessionId, cwd)
-          const native = manager.settings?.toolMode === 'dsh' || options.messages?.at(-1)?.role === 'tool' || (policy && policy.mode !== 'danger-full-access')
-          if (policy) activity?.record('policy', `DSH · ${policy.preset}`, options.sessionId, `${policy.mode} / ${policy.approval} → ${native ? 'DSH 工具' : 'CLI 工具'}`)
-          if (native) plan = await proposalFor(options)
+          if (policy) activity?.record('policy', `DSH · ${policy.preset}`, options.sessionId, `${policy.mode} / ${policy.approval} → 反向 MCP 工具桥`)
           const budget = options.maxTokens ?? model.maxTokens
           const hint = Number.isSafeInteger(budget) && budget > 0 ? `本轮输出预算为 ${budget} tokens，请在预算内完整回复。\n` : ''
-          const prompt = hint + (plan?.prompt ?? lastUserTextFromMessages(options.messages))
+          const text = hint + prompt
           usageAccount = manager.acp.cli?.identity || 'cli'
           mark('启动 CLI 请求')
           response = await manager.acp.chat({
             model: options.model,
             rawModelId: model.acpModelId,
             effort: options.reasoningEffort ?? model.defaultEffort,
-            proposeOnly: Boolean(plan),
-            onToolActivity: () => { if (plan) plan.usedCli = true },
-            prompt,
+            prompt: text,
+            tools: options.tools ?? [],
+            system: typeof options.system === 'string' ? options.system : undefined,
+            purpose: options.purpose,
             cwd,
             sessionKey: String(options.sessionId),
             signal: options.signal,
@@ -264,7 +295,7 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
             yield event
           }
         })()
-        for await (const chunk of openAiEventsToChunks(plan ? proposalEvents(events, plan) : events, { provider: options.provider, model: options.model })) {
+        for await (const chunk of openAiEventsToChunks(events, { provider: options.provider, model: options.model })) {
           if (chunk.type === 'usage') activity?.count(usageAccount, model.id, chunk.usage, estimated)
           if (text && chunk.type === 'text-delta') { mark('输出首段正文'); text = false }
           if (chunk.type === 'finish') mark(`结束 · ${chunk.reason.kind}`)

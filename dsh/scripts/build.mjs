@@ -1,5 +1,5 @@
 import { build } from 'esbuild'
-import { mkdir, rm } from 'node:fs/promises'
+import { copyFile, mkdir, rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 
@@ -43,4 +43,5 @@ await build({
   },
 })
 
-console.log('Built dist/index.js and dist/client.js')
+await copyFile(resolve(root, 'src/mcp-bridge-child.mjs'), resolve(outdir, 'mcp-bridge-child.mjs'))
+console.log('Built dist/index.js, dist/client.js and dist/mcp-bridge-child.mjs')

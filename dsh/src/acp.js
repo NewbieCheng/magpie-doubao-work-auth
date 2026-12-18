@@ -1,21 +1,32 @@
-/** Doubao CLI sessions stay isolated from web credentials and other DSH sessions. */
-import { createHash } from 'node:crypto'
+/** Native Doubao CLI agent sessions with a step-bound reverse MCP bridge back into DSH. */
+import { createHash, randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
-import { AcpClient, cliAvailable, denyPermission, findCli } from './magpie/acp.mjs'
+import { AcpClient, allowPermission, cliAvailable, denyPermission, findCli } from './magpie/acp.mjs'
 import { acpModelId, chatAcp } from './magpie/acp-chat.mjs'
 import { ProviderError } from './magpie/errors.mjs'
+import { MCP_SERVER_NAME } from './tool-bridge.mjs'
 
 const emptyCatalog = () => ({ at: 0, models: [], error: null, probed: false })
 const loginRequired = text => /login_required|未登录|还没登录|请先?登录|auth_unavailable|Authentication required|doubao login/i.test(String(text || ''))
+const optionValue = (info, id) => info?.configOptions?.find(option => option.id === id)?.currentValue
+const BRIDGE_PREFIX = `${MCP_SERVER_NAME} / `
+const TOOL_POLICY = [
+  '【DSH 工具桥】',
+  `所有文件、搜索、终端、代码图、团队协作与子代理操作必须调用 MCP 服务器 ${MCP_SERVER_NAME} 提供的工具；这些调用由 DSH 审批并执行。`,
+  '禁止使用 CLI 自带文件、终端或子代理工具，也不要把工具调用写成普通文本。',
+  '工具失败或审批被拒时，请根据返回的真实错误处理，不要声称操作成功。',
+  '',
+].join('\n')
 
 export class AcpManager {
-  constructor({ logger = console, fallbackCwd, exe, args, cli, onPermission, onActivity } = {}) {
+  constructor({ logger = console, fallbackCwd, exe, args, cli, bridge, onPermission, onActivity } = {}) {
     this.logger = logger
     this.fallbackCwd = fallbackCwd
     this.exeOverride = exe
     this.argsOverride = args
     this.cli = cli
+    this.bridge = bridge
     this.onPermission = onPermission
     this.onActivity = onActivity
     this.catalog = emptyCatalog()
@@ -98,22 +109,33 @@ export class AcpManager {
     })
   }
 
+  argsFor(raw, level) {
+    const args = [...(this.argsOverride ?? ['acp', 'serve']), '--model', raw]
+    if (level) args.push('--effort', level)
+    return args
+  }
+
+  isBridgeToolCall(toolCall) {
+    return toolCall?.kind === 'other' && typeof toolCall.title === 'string' && toolCall.title.startsWith(BRIDGE_PREFIX)
+  }
+
+  /**
+   * Official native tools are never allowed to bypass DSH. Our bridged MCP calls
+   * are allowed at the CLI permission layer; their real approval happens inside
+   * DSH's tools.execute. Native CLI tools are denied or ignored for read-only calls.
+   */
   async permission(entry, params) {
     const turn = entry.turn
     if (!turn?.sessionKey || !turn.acpId || params?.sessionId !== turn.acpId || turn.signal.aborted) return denyPermission()
     const { toolCall, options } = params
     try { turn.onToolActivity?.(toolCall) } catch { return denyPermission() }
-    if (turn.proposeOnly || !this.onPermission) return denyPermission()
     if (!toolCall?.toolCallId || !Array.isArray(options)) return denyPermission()
-    const allowed = new Set(options.filter(o => ['allow_once', 'reject_once'].includes(o?.kind) && typeof o.optionId === 'string').map(o => o.optionId))
-    try {
-      const result = await this.onPermission({ sessionKey: turn.sessionKey, toolCall, options, cwd: turn.cwd, signal: turn.signal })
-      if (entry.turn === turn && !turn.signal.aborted && result?.outcome?.outcome === 'selected' && allowed.has(result.outcome.optionId)) return result
-    } catch { /* No affirmative, current user decision: deny. */ }
+    const once = options.find(o => o?.kind === 'allow_once' && typeof o.optionId === 'string')
+    if (this.isBridgeToolCall(toolCall) && once) return allowPermission(once.optionId)
     return denyPermission()
   }
 
-  async chat({ model, rawModelId, effort, prompt, cwd, sessionKey, signal, proposeOnly = false, onToolActivity }) {
+  async chat({ model, rawModelId, effort, prompt, cwd, sessionKey, signal, tools = [], system, purpose, onToolActivity }) {
     signal?.throwIfAborted()
     if (this.disposed || !this.installed()) throw new ProviderError('找不到可用的豆包 CLI。', 503, 'acp_cli_missing')
     if (this.cli && !this.cli.status().loggedIn) throw new ProviderError('请先登录豆包 CLI。', 401, 'login_required')
@@ -126,53 +148,120 @@ export class AcpManager {
     if (level && (!selected.levels.includes(level) || !/^[a-z]+$/.test(level))) throw new ProviderError('不支持的 CLI 推理档位。', 400, 'invalid_reasoning_effort')
     if (!sessionKey || !cwd || !isAbsolute(cwd) || !statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new ProviderError('CLI 会话或工作目录不可用。', 400, 'invalid_request')
     cwd = resolve(cwd)
-    const key = JSON.stringify([sessionKey, cwd, raw, level, Boolean(proposeOnly)])
+    const kind = purpose ?? 'chat'
+    const key = JSON.stringify([sessionKey, cwd, kind])
     let entry = this.pool.get(key)
-    if (entry?.turn) throw new ProviderError('同一 CLI 会话正在执行，请等待或先停止上一轮。', 409, 'acp_busy')
-    if (!entry) {
-      entry = {}
-      const args = [...(this.argsOverride ?? ['acp', 'serve']), '--model', raw]
-      if (level) args.push('--effort', level)
+    if (entry?.turn) throw new ProviderError('同一 DSH 会话正在执行模型调用，请等待或先停止上一轮。', 409, 'acp_busy')
+    if (!entry) entry = { route: randomUUID(), selectedRaw: undefined, selectedLevel: undefined, systemHash: undefined }
+    const mainChat = kind === 'chat'
+    let lease = null
+    if (this.bridge && mainChat) {
+      lease = this.bridge.enter(entry.route, { sessionKey, signal, tools, purpose })
+      if (!lease && Array.isArray(tools) && tools.length > 0) {
+        throw new ProviderError('当前 DSH 代理步骤尚未开放给豆包工具桥，已阻止使用未授权工具。', 409, 'bridge_unavailable')
+      }
+    }
+    const clientArgs = this.argsFor(raw, level)
+    if (!entry.client) {
+      const mcpServers = lease ? await this.bridge.serverConfig(entry.route) : []
+      entry.mcpServers = mcpServers
       entry.client = new AcpClient({
-        exe: this.executable, args, cwd,
+        exe: this.executable, args: clientArgs, cwd,
         requestHandler: (method, params) => method === 'session/request_permission' ? this.permission(entry, params) : undefined,
       })
+    } else {
+      if (lease && !entry.hasBridge) {
+        // An earlier tool-less step cannot add MCP servers to an already-created ACP session.
+        entry.client.stop()
+        entry.sessionId = null
+        entry.processGeneration = undefined
+        entry.selectedRaw = undefined
+        entry.selectedLevel = undefined
+        entry.systemHash = undefined
+      }
+      if (lease) entry.mcpServers = await this.bridge.serverConfig(entry.route)
+      entry.client.args = clientArgs
+      if (!entry.client.child) {
+        entry.selectedRaw = undefined
+        entry.selectedLevel = undefined
+      }
     }
+    entry.hasBridge = Boolean(lease)
     this.pool.delete(key)
     this.pool.set(key, entry)
-    // Keep recent session IDs, but avoid retaining an idle process per past conversation.
+    // Retain recent conversations, but bound idle official CLI processes.
     const idle = [...this.pool].filter(([, other]) => other !== entry && !other.turn)
     let live = idle.filter(([, other]) => other.client.child).length
     for (const [id, other] of idle) {
       if (live < 4 && this.pool.size <= 200) break
       if (other.client.child) { other.client.stop(); live-- }
-      if (this.pool.size > 200) this.pool.delete(id)
+      if (this.pool.size > 200) {
+        if (other.client && !other.client.child) { this.bridge?.release(other.route); this.pool.delete(id) }
+      }
     }
     const controller = new AbortController()
-    const turn = { sessionKey, cwd, signal: controller.signal, controller, proposeOnly, onToolActivity }
+    const turn = { sessionKey, cwd, signal: controller.signal, controller, onToolActivity, lease, route: entry.route }
     entry.turn = turn
     const cancel = () => controller.abort()
     signal?.addEventListener('abort', cancel, { once: true })
+    const keepalive = setInterval(() => { if (turn.lease && turn.lease.inFlight > 0) entry.client?.touch?.() }, 30_000)
+    keepalive.unref?.()
+    turn.keepalive = keepalive
     const finish = () => {
       if (entry.turn !== turn) return
       signal?.removeEventListener('abort', cancel)
-      // DSH sends the complete history on each proposal step. Reuse the process, not its transcript.
-      if (proposeOnly) entry.sessionId = null
+      clearInterval(keepalive)
+      if (turn.lease) this.bridge?.release(turn.route)
       entry.turn = null
       controller.abort()
     }
     try {
+      let text = prompt
+      if (typeof system === 'string' && system.trim()) {
+        const hash = createHash('sha256').update(system).digest('hex')
+        if (entry.systemHash !== hash) {
+          text = `<dsh_context>\n${system}\n</dsh_context>\n\n${text}`
+          entry.systemHash = hash
+        }
+      }
+      if (lease) text = TOOL_POLICY + text
+      const configureSession = async (sessionId, info) => {
+        if (info) {
+          // A fresh/loaded native context needs the DSH instructions for this agent again.
+          entry.systemHash = undefined
+          if (optionValue(info, 'model') == null) {
+            // CLI implementations without reported model options are already bound by launch args.
+            entry.selectedRaw = raw
+            entry.selectedLevel = level
+            return
+          }
+          entry.selectedRaw = String(optionValue(info, 'model'))
+          entry.selectedLevel = optionValue(info, 'effort') ?? undefined
+        }
+        if (entry.selectedRaw == null) { entry.selectedRaw = raw; entry.selectedLevel = level }
+        if (entry.selectedRaw !== raw) {
+          const changed = await entry.client.setConfigOption(sessionId, 'model', raw)
+          if (optionValue(changed, 'model') !== raw) throw new ProviderError('CLI 未确认模型切换。', 400, 'acp_model_mismatch')
+          entry.selectedRaw = raw
+          entry.selectedLevel = optionValue(changed, 'effort') ?? undefined
+        }
+        if (level && entry.selectedLevel !== level) {
+          const changed = await entry.client.setConfigOption(sessionId, 'effort', level)
+          if (optionValue(changed, 'effort') !== level) throw new ProviderError('CLI 未确认推理档位切换。', 400, 'invalid_reasoning_effort')
+          entry.selectedLevel = level
+        }
+      }
       const response = await chatAcp({
-        client: entry.client, cwd, entry, rawModelId: raw, effort: level,
+        client: entry.client, cwd, entry, rawModelId: raw, effort: level, mcpServers: entry.mcpServers ?? [], configureSession,
         onSession: id => { turn.acpId = id },
         onToolCall: update => {
           if (turn.signal.aborted) return
-          onToolActivity?.(update)
+          try { onToolActivity?.(update) } catch { /* observer */ }
           Promise.resolve(this.onActivity?.({ sessionKey, update })).catch(() => {})
         },
         onFinish: finish,
       }, 'https://www.doubao.com/v1/chat/completions', {
-        method: 'POST', body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }] }), signal: turn.signal,
+        method: 'POST', body: JSON.stringify({ model, messages: [{ role: 'user', content: text }] }), signal: turn.signal,
       })
       if (!response.ok) finish()
       return response
@@ -186,7 +275,10 @@ export class AcpManager {
     this.epoch++
     for (const entry of this.pool.values()) {
       entry.turn?.controller.abort()
+      if (entry.turn?.lease) this.bridge?.release(entry.turn.route)
+      clearInterval(entry.turn?.keepalive)
       entry.client.stop()
+      if (entry.client && !entry.turn?.lease) this.bridge?.release(entry.route)
     }
     this.pool.clear()
     this.catalog = emptyCatalog()

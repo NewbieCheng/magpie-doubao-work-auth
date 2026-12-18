@@ -153,7 +153,7 @@ export class AcpClient {
     try {
       const info = await this.request('initialize', {
         protocolVersion: 1,
-        clientInfo: { name: 'dsh-doubao-work', version: '0.4.2' },
+        clientInfo: { name: 'dsh-doubao-work', version: '0.5.0' },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       }, START_TIMEOUT_MS)
 
@@ -349,6 +349,12 @@ export class AcpClient {
   async setSessionMode(sessionId, modeId) {
     await this.ensureStarted()
     return this.request('session/set_mode', { sessionId, modeId })
+  }
+
+  /** Switch a session's model / reasoning effort without discarding its native conversation. */
+  async setConfigOption(sessionId, configId, value) {
+    await this.ensureStarted()
+    return this.request('session/set_config_option', { sessionId, configId, value })
   }
 
   /** 收掉子进程。之后再用会重新起。 */

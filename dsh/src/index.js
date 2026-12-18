@@ -11,7 +11,8 @@ import { setUpstreamFetch } from './magpie/http.mjs'
 import { AccountManager } from './accounts.js'
 import { AcpManager } from './acp.js'
 import { DoubaoCli } from './cli.js'
-import { Activity, cliDecision, sessionPolicy } from './activity.js'
+import { Activity, sessionPolicy } from './activity.js'
+import { ToolBridge } from './tool-bridge.mjs'
 import { createDoubaoAdapterClass, ROUTE } from './adapter.js'
 import { registerRoutes } from './server.js'
 
@@ -53,13 +54,15 @@ export function apply(ctx) {
   }
 
   const activity = new Activity()
+  const bridge = new ToolBridge({ ctx, logger })
+  ctx.on('system-prompt/assemble', (assembly, context, next) => bridge.onAssemble(assembly, context, next))
   const cli = new DoubaoCli({ onAuthChanged: () => {
     if (!manager || manager.disposed) return
     activity.reset()
     manager.invalidateCli()
     manager.getModels({ force: true }).catch(() => {})
   } })
-  const acp = new AcpManager({ logger, cli, onPermission: request => cliDecision(ctx, activity, request), onActivity: event => activity.tool(event) })
+  const acp = new AcpManager({ logger, cli, bridge, onActivity: event => activity.tool(event) })
   manager = new AccountManager({
     fetcher,
     logger,
@@ -97,6 +100,7 @@ export function apply(ctx) {
     cli.dispose()
     activity.reset()
     manager.dispose()
+    void bridge.stop()
   }, `${ROUTE}: account manager`)
 
   // 给 ACP 本地 CLI 传会话真正的工作目录（而不是 DSH Host 进程的 cwd）。

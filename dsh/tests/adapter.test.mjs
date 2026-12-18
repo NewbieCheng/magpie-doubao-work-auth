@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createDoubaoAdapterClass, ROUTE, mapErrorToFailure } from '../src/adapter.js'
+import { createDoubaoAdapterClass, ROUTE, mapErrorToFailure, nativeCliPrompt } from '../src/adapter.js'
 import { sseResponse } from '../src/magpie/chat.mjs'
 import { prepareRequest } from '../src/magpie/protocol.mjs'
 import { readDoubao } from '../src/magpie/stream.mjs'
@@ -191,37 +191,40 @@ test('ACP models advertise text-only modality and local CLI badge', async () => 
   assert.equal(info.defaultMaxTokens, undefined)
 })
 
-test('CLI DSH mode: only fresh, unexecuted proposals enter host loop and tool replies return by ID', async () => {
+test('CLI native mode forwards current turn, tools and system to ACP without prompt-JSON tool proposals', async () => {
   const model = { ...acpModels[0], acpModelId: 'person-kimi-261111', levels: ['low', 'high'], defaultEffort: 'high' }
-  let seen, phase = 'call'
+  let seen
   const acp = { async chat(input) {
     seen = input
-    const marker = input.prompt.match(/DSH_[a-f0-9-]+:/)[0]
-    if (phase === 'conflict') input.onToolActivity({ sessionUpdate: 'tool_call' })
-    const text = phase === 'answer' ? '结果是 8' : marker + JSON.stringify({ calls: [{ name: phase === 'unknown' ? 'forbidden' : 'double', arguments: { n: 4 } }] })
-    const sse = [text.slice(0, 3), text.slice(3), ''].map(content => `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: content ? null : 'stop' }] })}\n\n`).join('')
+    const sse = 'data: {"choices":[{"delta":{"content":"原生回复"}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
     return new Response(sse, { headers: { 'content-type': 'text/event-stream' } })
   } }
   const adapter = makeHarness({ visibleModels: [model], acp, resolveWorkDir: () => process.cwd() })
-  adapter.testManager.settings = { toolMode: 'dsh' }
-  const options = { ...prompt, model: model.id, tools, reasoningEffort: 'low', sessionId: 'integration' }
-  const first = await Array.fromAsync(adapter.stream(options))
-  assert.equal(first.at(-1).reason.kind, 'tool-calls')
+  const messages = [{ role: 'user', content: [{ type: 'text', text: '旧问题' }] }, { role: 'assistant', content: [{ type: 'text', text: '旧回复' }] }, { role: 'user', content: [{ type: 'text', text: '新问题' }] }]
+  const options = { ...prompt, model: model.id, messages, tools, system: 'DSH 系统指令', reasoningEffort: 'low', sessionId: 'integration', purpose: 'chat' }
+  const chunks = await Array.fromAsync(adapter.stream(options))
+  assert.equal(chunks.at(-1).reason.kind, 'stop')
+  assert.equal(chunks.filter(c => c.type === 'text-delta').map(c => c.text).join(''), '原生回复')
+  assert.equal(chunks.some(c => c.type === 'tool-call-delta'), false)
   assert.equal(seen.rawModelId, model.acpModelId)
   assert.equal(seen.effort, 'low')
-  assert.equal(seen.proposeOnly, true)
-  const call = first.find(c => c.block?.type === 'tool-call').block
-  assert.equal(call.name, 'double')
-  phase = 'answer'
-  const messages = [...prompt.messages, { role: 'assistant', content: [call] }, { role: 'tool', source: { callId: call.id }, content: '8' }]
-  const answer = await Array.fromAsync(adapter.stream({ ...options, messages }))
-  assert.ok(seen.prompt.includes(`"tool_call_id":"${call.id}"`))
-  assert.equal(answer.find(c => c.block?.type === 'text').block.text, '结果是 8')
-  for (phase of ['conflict', 'unknown']) {
-    const refused = await Array.fromAsync(adapter.stream(options))
-    assert.equal(refused.at(-1).reason.kind, 'error')
-    assert.ok(!refused.some(c => c.type === 'tool-call-delta'))
-  }
+  assert.equal('proposeOnly' in seen, false)
+  assert.equal(seen.prompt.includes('旧问题'), false)
+  assert.ok(seen.prompt.includes('新问题'))
+  assert.equal(seen.system, 'DSH 系统指令')
+  assert.deepEqual(seen.tools, tools)
+  assert.equal(seen.sessionKey, 'integration')
+  assert.equal(seen.purpose, 'chat')
+})
+
+test('native CLI prompt keeps only current-turn text and rejects image blocks instead of silently dropping them', () => {
+  const history = [
+    { role: 'user', content: [{ type: 'text', text: '旧问题' }] },
+    { role: 'assistant', content: [{ type: 'text', text: '旧回复' }] },
+    { role: 'user', content: [{ type: 'text', text: '第一条提醒' }, { type: 'text', text: '第二条提醒' }] },
+  ]
+  assert.equal(nativeCliPrompt({ messages: history }), '第一条提醒\n\n第二条提醒')
+  assert.throws(() => nativeCliPrompt({ messages: [{ role: 'user', content: [{ type: 'text', text: '看图' }, { type: 'image', attachment: {} }] }] }), error => error.code === 'UNSUPPORTED_CONTENT')
 })
 
 test('ACP stream routes to local CLI with workdir and session isolation, skipping web session', async () => {

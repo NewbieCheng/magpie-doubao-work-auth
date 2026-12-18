@@ -18,6 +18,7 @@ const fakeModels = [
 const request = { sessionKey: 's1', model: 'acp-9', rawModelId: '9', prompt: 'probe', cwd: tmpdir() }
 
 async function runtime(t, { args = [], ...options } = {}) {
+  process.env.FAKE_ACP_MODELS = JSON.stringify(fakeModels)
   const cli = {
     models: async () => fakeModels,
     status: () => ({ installed: true, loggedIn: true, version: 'fake', qrDataUrl: 'secret' }),
@@ -53,7 +54,7 @@ test('CLI catalog aliases retain raw IDs and never export login QR material', as
   await assert.rejects(run(acp, { cwd: 'relative' }), /工作目录/)
 })
 
-test('CLI binds CLI arguments, reuses only matching session and denies filesystem RPC', async t => {
+test('native CLI reuses one ACP conversation, switches model/effort in place, isolates sessions and denies filesystem RPC', async t => {
   const acp = await runtime(t)
   const first = JSON.parse(await run(acp, { prompt: 'fs-check' }))
   assert.equal(first.model, '9')
@@ -66,12 +67,17 @@ test('CLI binds CLI arguments, reuses only matching session and denies filesyste
   assert.equal(second.pid, first.pid)
   const third = JSON.parse(await run(acp, { effort: 'high' }))
   assert.equal(third.effort, 'high')
-  assert.notEqual(third.pid, second.pid)
-  for (const patch of [{ sessionKey: 's2' }, { cwd: here }, { proposeOnly: true }]) {
-    assert.equal(JSON.parse(await run(acp, patch)).turn, 1)
+  assert.equal(third.pid, second.pid)
+  assert.equal(third.turn, 3)
+  for (const patch of [{ sessionKey: 's2' }, { cwd: here }]) {
+    const otherSession = JSON.parse(await run(acp, patch))
+    assert.equal(otherSession.turn, 1)
+    assert.notEqual(otherSession.pid, first.pid)
   }
   const other = acp.publicModels()[1]
-  assert.equal(JSON.parse(await run(acp, { model: other.id, rawModelId: other.acpModelId })).model, 'person-abc-261017')
+  const switched = JSON.parse(await run(acp, { model: other.id, rawModelId: other.acpModelId }))
+  assert.equal(switched.model, 'person-abc-261017')
+  assert.equal(switched.pid, first.pid)
 })
 
 test('CLI rejects mismatched model, effort and unsafe permission acknowledgements', async t => {
@@ -79,6 +85,32 @@ test('CLI rejects mismatched model, effort and unsafe permission acknowledgement
     const acp = await runtime(t, { args: [flag, 'unexpected'] })
     await assert.rejects(run(acp), new RegExp(code))
   }
+})
+
+test('AcpManager binds reverse MCP server to a chat step and releases its lease with the turn', async t => {
+  const entered = [], released = []
+  const bridge = {
+    enter: (route, request) => { entered.push({ route, ...request }); return { route, schemas: [{ name: 'read', inputSchema: { type: 'object' } }], inFlight: 0, signal: request.signal } },
+    serverConfig: async route => [{ name: 'dsh_tools', command: process.execPath, args: ['bridge'], env: [{ name: 'ROUTE', value: route }] }],
+    release: route => released.push(route),
+  }
+  const acp = await runtime(t, { bridge })
+  const tools = [{ name: 'read', description: 'Read a file', parameters: { type: 'object', properties: { path: { type: 'string' } } } }]
+  const reply = JSON.parse(await run(acp, { prompt: 'probe', tools, system: 'DSH 系统上下文', purpose: 'chat' }))
+  assert.deepEqual(reply.mcpServers, ['dsh_tools'])
+  assert.equal(entered.length, 1)
+  assert.deepEqual(entered[0].tools, tools)
+  assert.equal(released.length, 1)
+})
+
+test('auxiliary model calls keep separate native sessions and do not block the active chat', { timeout: 5000 }, async t => {
+  const acp = await runtime(t)
+  const controller = new AbortController()
+  const main = await acp.chat({ ...request, prompt: 'hang', purpose: 'chat', signal: controller.signal })
+  const aux = JSON.parse(await run(acp, { prompt: 'probe', purpose: 'session-title' }))
+  assert.equal(aux.turn, 1)
+  controller.abort()
+  assert.equal(await main.text(), '')
 })
 
 test('restart only uses session/load when the ACP peer advertised it', async t => {
@@ -91,32 +123,17 @@ test('restart only uses session/load when the ACP peer advertised it', async t =
   }
 })
 
-test('CLI approvals require the exact once option and are disabled in proposal mode', async t => {
+test('native CLI auto-denies its own tools while DSH bridge MCP calls pass through to DSH policy', async t => {
   const acp = await runtime(t)
   assert.equal(await run(acp, { prompt: 'write' }), 'WRITE_DENIED')
   const activities = []
-  let approvals = 0
-  let optionId = 'not-a-valid-option'
-  const allowed = await runtime(t, {
-    onPermission: async ({ sessionKey, toolCall, signal }) => {
-      assert.equal(signal.aborted, false)
-      assert.equal(sessionKey, 's1')
-      assert.equal(toolCall.kind, 'edit')
-      approvals++
-      return { outcome: { outcome: 'selected', optionId } }
-    },
-    onActivity: event => activities.push(event),
-  })
-  assert.equal(await run(allowed, { prompt: 'write' }), 'WRITE_DENIED')
-  optionId = 'allow_once'
-  assert.equal(await run(allowed, { prompt: 'write' }), 'WRITE_OK')
   let observed = false
-  assert.equal(await run(allowed, { prompt: 'write', proposeOnly: true, onToolActivity: () => { observed = true } }), 'WRITE_DENIED')
+  const allowed = await runtime(t, { onPermission: async () => { throw new Error('DSH tool approvals must run inside tools.execute') }, onActivity: event => activities.push(event) })
+  assert.equal(await run(allowed, { prompt: 'write' }), 'WRITE_DENIED')
+  assert.equal(await run(allowed, { prompt: 'mcp-write', onToolActivity: () => { observed = true } }), 'MCP_OK')
   assert.equal(observed, true)
-  assert.equal(approvals, 2)
-  assert.equal(activities.length, 6)
-  assert.equal(activities[3].update.status, 'completed')
-  assert.equal(activities[3].sessionKey, 's1')
+  assert.ok(activities.length >= 4)
+  assert.ok(activities.some(event => event.update.status === 'completed' && event.sessionKey === 's1'))
 })
 
 test('abort, reader cancellation and account reset release pending ACP requests', { timeout: 5000 }, async t => {
@@ -190,8 +207,8 @@ test('AcpManager discovers models from the ACP agent and adapter streams local C
     const text = chunks.filter((c) => c.type === 'text-delta').map((c) => c.text).join('')
     assert.equal(text, '你好')
     const progress = chunks.filter(c => c.type === 'reasoning-delta').map(c => c.text).join('')
-    assert.match(progress, /准备.*读取 · 进行中.*读取 · 已完成/s)
-    assert.doesNotMatch(progress, /private/)
+    assert.equal(progress, '准备')
+    assert.doesNotMatch(chunks.map(c => c.text || '').join(''), /private|进行中|已完成/)
     assert.ok(!chunks.some(c => c.type === 'tool-call-delta'))
     assert.deepEqual(chunks.at(-1), { type: 'finish', reason: { kind: 'stop' } })
     assert.ok(chunks.some((c) => c.type === 'usage'))

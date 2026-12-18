@@ -1,4 +1,4 @@
-/** ACP is the tool executor; relay progress without generating duplicate DSH tool calls. */
+/** Native ACP chat transport. The CLI owns its agent loop; DSH tools arrive through the reverse MCP bridge. */
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { ProviderError } from './errors.mjs'
@@ -38,11 +38,16 @@ function usageOf(promptChars, replyChars) {
   return { prompt_tokens, completion_tokens, total_tokens: prompt_tokens + completion_tokens }
 }
 
-function checkSelection(info, { rawModelId, effort }, initial = false) {
+function checkPermissions(info, initial = false) {
   const config = id => info?.configOptions?.find(option => option.id === id)?.currentValue
   if ((initial || config('_permissions') != null) && config('_permissions') !== 'ask_always') {
     throw new ProviderError('CLI 未启用逐次审批，已阻止发送。', 403, 'acp_unsafe_mode')
   }
+}
+
+function checkSelection(info, { rawModelId, effort }, initial = false) {
+  checkPermissions(info, initial)
+  const config = id => info?.configOptions?.find(option => option.id === id)?.currentValue
   for (const actual of [info?.models?.currentModelId, config('model')]) {
     if (actual != null && String(actual) !== rawModelId) throw new ProviderError('CLI 返回模型与所选模型不符，已阻止发送。', 400, 'acp_model_mismatch')
   }
@@ -54,14 +59,21 @@ function checkSelection(info, { rawModelId, effort }, initial = false) {
 /** Reuse an active session directly. Only load after a process change and explicit capability negotiation. */
 async function prepareSession(deps, signal) {
   const { client, entry, cwd } = deps
+  const mcpServers = deps.mcpServers ?? []
   await client.ensureStarted()
   signal.throwIfAborted()
-  if (entry.sessionId && entry.processGeneration === client.processGeneration) return entry.sessionId
+  if (entry.sessionId && entry.processGeneration === client.processGeneration) {
+    if (deps.configureSession) await deps.configureSession(entry.sessionId, undefined, signal)
+    signal.throwIfAborted()
+    return entry.sessionId
+  }
   let id = entry.sessionId
   let info
+  let loaded = false
   if (id && client.capabilities?.loadSession === true) {
     try {
-      info = await client.loadSession(id, cwd)
+      info = await client.loadSession(id, cwd, { mcpServers })
+      loaded = true
     } catch (error) {
       if (![-32002, -32901].includes(error?.acpCode)) throw error
       id = null
@@ -69,12 +81,14 @@ async function prepareSession(deps, signal) {
   } else id = null
   signal.throwIfAborted()
   if (!id) {
-    info = await client.newSession(cwd)
+    info = await client.newSession(cwd, { mcpServers })
     id = info?.sessionId
   }
   signal.throwIfAborted()
   if (!id || (info?.sessionId && info.sessionId !== id)) throw new ProviderError('CLI 未返回正确的会话标识。', 502, 'acp_no_session')
-  checkSelection(info, deps, true)
+  if (loaded) checkPermissions(info, true)
+  else checkSelection(info, deps, true)
+  if (deps.configureSession) await deps.configureSession(id, info, signal)
   entry.sessionId = id
   entry.processGeneration = client.processGeneration
   return id
@@ -113,7 +127,6 @@ export async function chatAcp(deps, input, init = {}) {
       let closed = false
       let timer
       let chars = 0
-      const toolStates = new Map()
       const send = data => controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`))
       const delta = (delta, finish_reason = null) => send({ ...meta, choices: [{ index: 0, delta, finish_reason }] })
       const close = (error, cancelled = false) => {
@@ -156,14 +169,8 @@ export async function chatAcp(deps, input, init = {}) {
         } else if (event === 'agent_thought_chunk' && piece) {
           delta({ reasoning_content: piece })
         } else if (event === 'tool_call' || event === 'tool_call_update') {
-          const id = update.toolCallId
-          const prior = toolStates.get(id)
-          const status = update.status ?? prior?.status ?? 'pending'
-          const kind = update.kind ?? prior?.kind
-          const label = ({ read: '读取', edit: '编辑', execute: '执行', search: '搜索', fetch: '获取' })[kind] ?? '工具'
-          const state = ({ pending: '等待中', in_progress: '进行中', completed: '已完成', failed: '失败' })[status]
-          if (state && status !== prior?.status) delta({ reasoning_content: `\n[豆包 CLI · ${label} · ${state}]\n` })
-          toolStates.set(id, { status, kind })
+          // DSH tools execute through the bridge and retain their own approval/result path.
+          // Never disguise CLI tool activity as reasoning text.
           try { deps.onToolCall?.(update) } catch { /* optional observer */ }
         }
       })

@@ -311,7 +311,7 @@ function CliCard({ cli, busy, run, count, openModels, error }) {
         </button> : null}
         {loggedIn ? <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" disabled={!!busy} onClick={() => setConfirm(true)}>退出 CLI</button> : null}
       </div>}
-      {loggedIn && <p className="dbw-acp-note"><ShieldIcon size={13} />官方 CLI 共用一个登录账号。{cli?.toolMode === 'dsh' ? '工具交给 DSH 处理（实验）。' : 'CLI 工具跟随当前会话权限，完全访问会自动放行。'}</p>}
+      {loggedIn && <p className="dbw-acp-note"><ShieldIcon size={13} />官方 CLI 共用一个登录账号。工具通过反向 MCP 桥交由 DSH 执行和审批。</p>}
       </div>
       {scanning ? <aside className="dbw-cli-qr" aria-live="polite">
         <div className="dbw-qr-frame">{qr ? <img src={qr} alt="官方豆包 CLI 登录二维码" draggable={false} /> : <Spinner size={24} />}</div>
@@ -953,18 +953,13 @@ function PermissionRequests({ floating = false }) {
   </div>
 }
 
-function ToolsTab({ cli, run, busy, events }) {
+function ToolsTab({ cli, events }) {
   return <>
     <PermissionRequests />
     <section className="dbw-card">
-      <h3>CLI 模型的工具执行方式</h3>
-      {[
-        ['dsh', '跟随 DSH 工具与权限（默认 · 实验）', '模型按约定提出未执行的请求，由 DSH 审批和执行。拒绝 CLI 授权；若 CLI 已报告工具活动，不再转交。不是原生 MCP。'],
-        ['cli', 'CLI 自有工具', '仅完全访问范围内启用。DSH 完全访问且关闭审批时自动允许本次操作；需要审批时显示确认，超时拒绝。受限会话改用 DSH 工具。'],
-      ].map(([mode, label, hint]) => <label key={mode} className="dbw-mode">
-        <input type="radio" checked={cli?.toolMode === mode} disabled={!cli || !!busy} onChange={() => run('mode', { mode })} />
-        <span><strong>{label}</strong><span className="dbw-card-sub">{hint}</span></span>
-      </label>)}
+      <h3>反向 MCP 工具桥</h3>
+      <p className="dbw-card-sub">每一步只向当前 DSH 代理开放它已获准的工具，由 DSH 执行器处理审批、结果和取消。模型与工具循环由官方 CLI 管理；CLI 原生工具不获得放行，免审批的只读工具仍由 CLI 自己执行。此机制不是把 CLI 变成纯模型 API。</p>
+      <p className="dbw-card-sub">未绑定当前步骤、步骤已取消或工具不在工具集中的请求会被拒绝。自定义模型请在「模型」中配置。</p>
     </section>
     <EventList events={events} />
   </>
@@ -1551,12 +1546,12 @@ export function DoubaoWorkSection(props = {}) {
       </div>
 
       <div role="tabpanel" id={`${id}-tools`} aria-labelledby={`${id}-tools-tab`} hidden={tab !== 'tools'}>
-        {tab === 'tools' ? <ToolsTab cli={cli} busy={cliBusy} run={runCli} events={events} /> : null}
+        {tab === 'tools' ? <ToolsTab cli={cli} events={events} /> : null}
       </div>
       <div role="tabpanel" id={`${id}-diagnostics`} aria-labelledby={`${id}-diagnostics-tab`} hidden={tab !== 'diagnostics'}>
         {tab === 'diagnostics' ? <>
           <section className="dbw-card">
-            <div className="dbw-card-head"><h3>豆包工作 v0.4.2</h3>
+            <div className="dbw-card-head"><h3>豆包工作 v0.5.0</h3>
               <button type="button" className="dbw-btn dbw-btn--small" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>GitHub <ExternalIcon size={13} /></button>
             </div>
             <p>官方 CLI：{cli?.version || (cli?.installed ? '已安装' : '未检测到')} · {cli?.loggedIn ? '已登录' : '未确认登录'}</p>
