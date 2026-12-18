@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createDoubaoAdapterClass, ROUTE, mapErrorToFailure } from '../src/adapter.js'
+import { sseResponse } from '../src/magpie/chat.mjs'
+import { prepareRequest } from '../src/magpie/protocol.mjs'
+import { readDoubao } from '../src/magpie/stream.mjs'
+import { buildUpstreamBody } from '../src/conversion.js'
 
 class FakeLlmAdapter {
   providerInfo(provider) { return { id: provider, name: provider } }
@@ -40,6 +44,67 @@ function makeHarness({ chat, visibleModels = models, acp, resolveWorkDir } = {})
 }
 
 const prompt = { provider: ROUTE, model: 'doubao-pro', messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] }
+
+const tools = [{ name: 'double', parameters: { type: 'object', properties: { n: { type: 'number' } } } }]
+
+test('web: reasoning and code arrive while upstream is still open, even after 32 thoughts', { timeout: 3000 }, async () => {
+  let wire
+  const upstream = new Response(new ReadableStream({ start(c) { wire = c } }), { headers: { 'content-type': 'text/event-stream' } })
+  const send = (event, value) => wire.enqueue(new TextEncoder().encode(`event: ${event}\r\ndata: ${JSON.stringify(value)}\r\n\r\n`))
+  const block = (type, text) => send('STREAM_MSG_NOTIFY', { meta: { message_id: 'm' }, content: { content_block: [{ block_id: String(type), block_type: type, content: { text_block: { text } } }] } })
+  const adapter = makeHarness({ chat: async (_, url, init) => sseResponse(readDoubao(upstream), {}, prepareRequest(JSON.parse(init.body)), new AbortController()) })
+  const iter = adapter.stream({ ...prompt, tools })
+  for (let i = 1; i <= 40; i++) {
+    block(10040, '想'.repeat(i))
+    if (i === 1) assert.equal((await iter.next()).value.blockType, 'reasoning')
+    assert.equal((await iter.next()).value.text, '想')
+  }
+  block(10000, '```js\n')
+  assert.equal((await iter.next()).value.blockType, 'text')
+  assert.equal((await iter.next()).value.text, '```js\n')
+  block(10000, '```js\n42\n```')
+  assert.equal((await iter.next()).value.text, '42\n```')
+  send('SSE_REPLY_END', { end_type: 3 })
+  wire.close()
+  assert.equal((await Array.fromAsync(iter)).at(-1).reason.kind, 'stop')
+})
+
+test('web: fragmented tool JSON -> local pure functions -> parallel results survive reuse', async () => {
+  async function* source() {
+    yield { content: '```j' }; yield { content: 'son\n{"tool_calls":[' }
+    yield { reasoning_content: '检查' }
+    yield { content: '{"name":"double","arguments":{"n":2}},{"name":"double","arguments":{"n":3}}]}\n```' }
+  }
+  const adapter = makeHarness({ chat: async (_, url, init) => sseResponse(source(), {}, prepareRequest(JSON.parse(init.body)), new AbortController()) })
+  const chunks = await Array.fromAsync(adapter.stream({ ...prompt, tools }))
+  assert.equal(chunks.at(-1).reason.kind, 'tool-calls')
+  assert.equal(chunks.some(c => c.type === 'text-delta'), false)
+  const calls = chunks.filter(c => c.block?.type === 'tool-call').map(c => c.block)
+  assert.equal(calls.length, 2)
+  const results = calls.map(call => {
+    assert.equal(call.name, 'double')
+    const value = JSON.parse(call.arguments).n * 2
+    return { role: 'tool', toolCallId: call.id, content: [{ type: 'text', text: String(value) }] }
+  })
+  const messages = [...prompt.messages, { role: 'assistant', content: calls }, ...results, ...prompt.messages]
+  const { delta } = prepareRequest(await buildUpstreamBody({ ...prompt, tools, messages }))
+  for (const result of results) {
+    assert.ok(delta.includes(result.toolCallId))
+    assert.ok(delta.includes(`"content":"${result.content[0].text}"`))
+  }
+})
+
+test('500K/64K default reaches initial and reused prompts', async () => {
+  let request
+  const adapter = makeHarness({ visibleModels: [{ ...models[0], contextWindow: 500000, maxTokens: 64000 }], chat: async (_, url, init) => {
+    request = prepareRequest(JSON.parse(init.body))
+    return Response.json({ choices: [{ message: { content: 'ok' } }] })
+  } })
+  assert.equal((await adapter.resolveModel(ROUTE, prompt.model)).context.contextWindow, 500000)
+  await Array.fromAsync(adapter.stream(prompt))
+  assert.match(request.prompt, /64000 token/)
+  assert.match(request.delta, /64000 token/)
+})
 
 test('adapter advertises models, badge, modalities and reasoning efforts', async () => {
   const adapter = makeHarness()
@@ -126,6 +191,39 @@ test('ACP models advertise text-only modality and local CLI badge', async () => 
   assert.equal(info.defaultMaxTokens, undefined)
 })
 
+test('CLI DSH mode: only fresh, unexecuted proposals enter host loop and tool replies return by ID', async () => {
+  const model = { ...acpModels[0], acpModelId: 'person-kimi-261111', levels: ['low', 'high'], defaultEffort: 'high' }
+  let seen, phase = 'call'
+  const acp = { async chat(input) {
+    seen = input
+    const marker = input.prompt.match(/DSH_[a-f0-9-]+:/)[0]
+    if (phase === 'conflict') input.onToolActivity({ sessionUpdate: 'tool_call' })
+    const text = phase === 'answer' ? '结果是 8' : marker + JSON.stringify({ calls: [{ name: phase === 'unknown' ? 'forbidden' : 'double', arguments: { n: 4 } }] })
+    const sse = [text.slice(0, 3), text.slice(3), ''].map(content => `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: content ? null : 'stop' }] })}\n\n`).join('')
+    return new Response(sse, { headers: { 'content-type': 'text/event-stream' } })
+  } }
+  const adapter = makeHarness({ visibleModels: [model], acp, resolveWorkDir: () => process.cwd() })
+  adapter.testManager.settings = { toolMode: 'dsh' }
+  const options = { ...prompt, model: model.id, tools, reasoningEffort: 'low', sessionId: 'integration' }
+  const first = await Array.fromAsync(adapter.stream(options))
+  assert.equal(first.at(-1).reason.kind, 'tool-calls')
+  assert.equal(seen.rawModelId, model.acpModelId)
+  assert.equal(seen.effort, 'low')
+  assert.equal(seen.proposeOnly, true)
+  const call = first.find(c => c.block?.type === 'tool-call').block
+  assert.equal(call.name, 'double')
+  phase = 'answer'
+  const messages = [...prompt.messages, { role: 'assistant', content: [call] }, { role: 'tool', source: { callId: call.id }, content: '8' }]
+  const answer = await Array.fromAsync(adapter.stream({ ...options, messages }))
+  assert.ok(seen.prompt.includes(`"tool_call_id":"${call.id}"`))
+  assert.equal(answer.find(c => c.block?.type === 'text').block.text, '结果是 8')
+  for (phase of ['conflict', 'unknown']) {
+    const refused = await Array.fromAsync(adapter.stream(options))
+    assert.equal(refused.at(-1).reason.kind, 'error')
+    assert.ok(!refused.some(c => c.type === 'tool-call-delta'))
+  }
+})
+
 test('ACP stream routes to local CLI with workdir and session isolation, skipping web session', async () => {
   let seen
   const acp = {
@@ -161,9 +259,9 @@ test('ACP login errors and missing text map to actionable LLM failures', async (
   const acp = {
     async chat() { throw Object.assign(new Error('Authentication required: 请先运行 doubao login'), { code: 'acp_error' }) },
   }
-  const adapter = makeHarness({ visibleModels: acpModels, acp })
+  const adapter = makeHarness({ visibleModels: acpModels, acp, resolveWorkDir: () => 'F:/work/project' })
   const collect = async (iter) => { const out = []; for await (const c of iter) out.push(c); return out }
-  const failed = await collect(adapter.stream({ ...prompt, model: 'acp-kimi' }))
+  const failed = await collect(adapter.stream({ ...prompt, model: 'acp-kimi', sessionId: 'test' }))
   assert.equal(failed.at(-1).reason.failure.code, 'ACCOUNT_SIGN_IN_REQUIRED')
   const empty = await collect(adapter.stream({ ...prompt, model: 'acp-kimi', messages: [{ role: 'user', content: [{ type: 'image', attachment: { attachmentId: 'sha256:x' } }] }] }))
   assert.equal(empty.at(-1).reason.failure.code, 'UNSUPPORTED_CONTENT')

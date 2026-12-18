@@ -9,7 +9,7 @@ POST 请求必须带 `Content-Type: application/json`，请求体是 JSON 对象
 ```json
 {
   "ok": true,
-  "version": "0.1.0",
+  "version": "0.4.0",
   "loggedIn": true,
   "account": {
     "uid": "1234567890",
@@ -39,7 +39,7 @@ POST 请求必须带 `Content-Type: application/json`，请求体是 JSON 对象
     "updatedAt": 1766000000000,
     "error": null,
     "loginRequired": false,
-    "autoApprove": true
+    "autoApprove": false
   }
 }
 ```
@@ -49,7 +49,9 @@ POST 请求必须带 `Content-Type: application/json`，请求体是 JSON 对象
   当 phase 为 `starting | waiting | verifying | saving` 时前端应轮询状态（约每 1s 一次）。
   `browserName` 可能为 `"Microsoft Edge"` 或 `"Google Chrome"`。
 - `models.source` ∈ `live | unavailable | none`。`live` 表示最近一次成功读取到豆包账号返回的实时目录；未登录为 `none`（0 个模型，不展示写死的备用列表）；读取失败为 `unavailable`（0 个模型并带 warning，或保留上次成功的 live 缓存并带 warning）。
-- `acp` 描述本机官方豆包 CLI（ACP 通路）的状态：`installed` 是否检测到 CLI；`count` 为当前已探测到的 `acp-` 模型数；`loginRequired` 表示 CLI 已安装但尚未 `doubao login`；`autoApprove` 表示 CLI 工具授权沿用上游默认自动批准。ACP 模型独立于网页账号，未登录网页也可以出现。
+- `acp` 提供安装状态、模型数和登录状态。`autoApprove: false` 表示不再无条件授权，具体策略由宿主会话和工具模式共同决定。
+- `GET /cli` 返回 `cli` 与 `diagnostics`，扫码期间可带临时二维码；`GET /cli/pending` 仅提供审批请求。`POST /cli/login|cancel|refresh|logout` 控制官方登录；`POST /cli/mode` 接受 `{mode:'cli'|'dsh'}`，`POST /cli/permission` 接受 `{id,allow:boolean}`，每个请求只消费一次。
+- `accounts` 列出网页账号；`POST /accounts/switch` 和 `POST /accounts/remove` 接受 `{uid}`。
 
 ## POST `/login/browser`
 
@@ -91,7 +93,7 @@ Host 校验凭据后保存账号。成功：
 
 ## POST `/logout`
 
-请求 `{}`。移除当前账号凭据并清空当前会话。返回 `{ "ok": true }`。
+请求 `{}`。移除当前网页账号，若仍有已保存账号则切到下一个。返回 `{ok:true,account,accounts}`。
 
 ## GET `/quota`
 

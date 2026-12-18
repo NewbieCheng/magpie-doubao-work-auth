@@ -120,7 +120,10 @@ export async function chat(session, input, init = {}) {
     const response = await session.exclusive(async () => {
       await lease.begin()
       mark('leaseBegin')
-      return session.request('/chat/completion', upstream, signal, {}, { Accept: 'text/event-stream' })
+      // Avoid compression buffers coalescing small SSE frames on the way to fetch.
+      return session.request('/chat/completion', upstream, signal, {}, {
+        Accept: 'text/event-stream', 'Accept-Encoding': 'identity', 'Cache-Control': 'no-cache, no-transform',
+      })
     })
     mark('upstreamHeaders')
 
@@ -322,7 +325,7 @@ export function looksLikeToolJson(text) {
   const head = String(text ?? '').trimStart()
   if (!head) return false
   if (head.startsWith('{')) return true
-  if (head.startsWith('```')) return true
+  if (head.startsWith('```')) return /^```(?:json)?\s*\{/i.test(head)
   // 开头是一小段话、后面才出 JSON 的情况。这里要保守：正文里出现大括号很常见
   // （举例说明、代码片段、数学公式），误判成工具调用会让整段回复被缓冲。
   // 只有前面明确是「要执行动作」的说法才认。
@@ -355,8 +358,8 @@ export function decided(text) {
   if (!head) return false
   if (head.startsWith('{')) return true
   if (head.startsWith('`')) {
-    // 半截围栏（只有一个反引号）再等等，三个就确定是代码块
-    return head.startsWith('```')
+    // Only wait for an incomplete JSON fence, not inline code or other languages.
+    return !(/^`{1,2}$/.test(head) || /^```(?:j|js|jso)$/i.test(head) || /^```(?:json)?\s*$/i.test(head))
   }
   return true // 首字符不是 { 也不是 `，就是正文
 }
@@ -416,18 +419,17 @@ export function sseResponse(source, meta, prepared, abort, getUsage = () => unde
           // 「攒到了东西」，就会在正文还没到时误判成 text，后面真正的工具 JSON
           // 就被当正文转发出去了（issue #18）。
           // 所以拿到 reasoning 立刻转发，继续等正文。
-          let guard = 0
-          while (!done && !decided(pendingText) && guard++ < 32) {
+          while (!done && !decided(pendingText)) {
             const next = await iterator.next()
             if (next.done) { done = true; break }
             if (!upstreamFirstAt) upstreamFirstAt = Date.now() - startedAt
             const piece = next.value
+            pendingText += piece.content ?? ''
             if (piece.reasoning_content) {
               output += piece.reasoning_content
               emit(controller, { reasoning_content: piece.reasoning_content })
-              continue
+              return
             }
-            pendingText += piece.content ?? ''
           }
           // 正文一直没来（只有 reasoning 的回复，或上游连发空块）时按缓冲处理：
           // 判错的代价是「慢几秒」，判成 text 的代价是「丢掉这一轮工具调用」，
@@ -454,15 +456,14 @@ export function sseResponse(source, meta, prepared, abort, getUsage = () => unde
           // 注意：空块不能直接 return——pull 只有在 enqueue 之后才会被再次调用，
           // 遇到空块就 return 会让整个流卡死（issue #17 后续测试暴露的问题）。
           // 这里用循环跳过空块，直到拿到有内容的块或流结束。
-          let guard = 0
-          while (guard++ < 100) {
+          while (!canceled) {
             const next = await iterator.next()
             if (next.done) return closeWithDone(controller)
             const piece = next.value
             if (piece.reasoning_content) {
               output += piece.reasoning_content
               emit(controller, { reasoning_content: piece.reasoning_content })
-              return
+              if (!piece.content) return
             }
             if (piece.content) {
               output += piece.content
@@ -475,18 +476,19 @@ export function sseResponse(source, meta, prepared, abort, getUsage = () => unde
         }
 
         // mode === 'tool'：必须收完整段才能解析 tool_calls
-        let text = pendingText
-        // reasoning 在判定阶段已经即时转发过了，这里从空开始，
-        // 只收后续块里可能还有的思考内容。
-        let reasoning = ''
         while (!done) {
           const next = await iterator.next()
           if (next.done) { done = true; break }
           if (!upstreamFirstAt) upstreamFirstAt = Date.now() - startedAt
-          text += next.value.content ?? ''
-          reasoning += next.value.reasoning_content ?? ''
+          pendingText += next.value.content ?? ''
+          if (next.value.reasoning_content) {
+            output += next.value.reasoning_content
+            emit(controller, { reasoning_content: next.value.reasoning_content })
+            return
+          }
         }
         if (canceled) return
+        const text = pendingText
         const total = Date.now() - startedAt
         if (total > 5000) {
           console.warn(
@@ -494,12 +496,11 @@ export function sseResponse(source, meta, prepared, abort, getUsage = () => unde
             '工具调用必须收完才能解析，这段等待无法避免。',
           )
         }
-        if (reasoning) emit(controller, { reasoning_content: reasoning })
         const message = decodeReply(text, prepared)
         const delta = { role: 'assistant' }
         if (message.content) delta.content = message.content
         if (message.tool_calls) delta.tool_calls = message.tool_calls.map((call, index) => ({ index, ...call }))
-        output = text + reasoning
+        output += text
         // 先把带内容的 delta 发出去，再发结束标记。
         // 漏了这一步的话 tool_calls 永远不会到达客户端，只剩一个空的 finish 事件。
         if (delta.content || delta.tool_calls) emit(controller, delta)

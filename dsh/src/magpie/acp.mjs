@@ -79,6 +79,7 @@ export class AcpClient {
     this.cwd = options.cwd
     this.idleMs = options.idleMs ?? IDLE_EXIT_MS
     this.child = null
+    this.processGeneration = 0
     this.buffer = ''
     this.nextId = 1
     this.pending = new Map()
@@ -116,43 +117,47 @@ export class AcpClient {
 
     const child = spawn(this.exe, this.args, {
       stdio: ['pipe', 'pipe', 'pipe'],
+      cwd: this.cwd,
       windowsHide: true,
     })
     this.child = child
+    this.processGeneration++
     this.buffer = ''
     this.stopping = false
 
     child.stdout.setEncoding('utf8')
-    child.stdout.on('data', (chunk) => this.#onData(chunk))
+    child.stdout.on('data', (chunk) => { if (this.child === child) this.#onData(chunk) })
+    this.lastStderr = ''
     child.stderr.setEncoding('utf8')
     child.stderr.on('data', (chunk) => {
+      if (this.child !== child) return
       // CLI 启动时会往 stderr 打「正在拉取必要资源」，不是错误
       const text = String(chunk).trim()
       if (text && !/正在拉取必要资源/.test(text)) this.lastStderr = text.slice(0, 500)
     })
 
     const onGone = (reason) => {
-      const wasChild = this.child === child
+      if (this.child !== child) return
       this.child = null
       this.initialized = false
       this.#rejectPending(
-        `豆包 CLI 进程退出了（${reason}）${this.lastStderr ? `：${this.lastStderr}` : ''}`,
+        `豆包 CLI 进程退出了（${reason}）`,
         'acp_exit',
       )
-      if (wasChild && !this.stopping) this.lastExit = reason
+      if (!this.stopping) this.lastExit = reason
     }
+    child.stdin.on('error', () => { if (this.child === child) this.stop() })
     child.on('error', (error) => onGone(String(error?.message || error)))
     child.on('exit', (code, signal) => onGone(signal ? `signal ${signal}` : `code ${code}`))
 
     try {
       const info = await this.request('initialize', {
         protocolVersion: 1,
-        clientInfo: { name: 'magpie-doubao-work-auth', version: '0.5.6' },
-        // 我们实现了 fs 能力（读写由本进程代理），terminal 没有实现，
-        // 声明成 false 让 CLI 自己想办法跑命令，别指望我们提供终端。
-        clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false },
+        clientInfo: { name: 'dsh-doubao-work', version: '0.4.0' },
+        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       }, START_TIMEOUT_MS)
 
+      if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError('ACP 握手失败或协议版本不兼容。', 502, 'acp_protocol_error')
       this.initialized = true
       this.agentInfo = info?.agentInfo ?? null
       this.capabilities = info?.agentCapabilities ?? {}
@@ -173,7 +178,7 @@ export class AcpClient {
   touch() {
     if (this.idleTimer) clearTimeout(this.idleTimer)
     if (!this.idleMs) return
-    this.idleTimer = setTimeout(() => this.stop(), this.idleMs)
+    this.idleTimer = setTimeout(() => this.pending.size ? this.touch() : this.stop(), this.idleMs)
     this.idleTimer.unref?.()
   }
 
@@ -210,6 +215,7 @@ export class AcpClient {
     if (message.method) {
       this.touch()
       this.#activity()
+      if (message.method !== 'session/update') return
       for (const listener of this.updateListeners) {
         try { listener(message.params) } catch { /* 监听方自己出错不该影响协议 */ }
       }
@@ -236,15 +242,17 @@ export class AcpClient {
   }
 
   async #handleServerRequest(message) {
+    const child = this.child
     const { method, id, params } = message
     let result
     try {
       result = await this.#serveRequest(method, params)
     } catch (error) {
-      this.#send({ jsonrpc: '2.0', id, error: { code: -32000, message: String(error?.message || error) } })
+      if (child === this.child) this.#send({ jsonrpc: '2.0', id, error: { code: -32000, message: String(error?.message || error) } })
       return
     }
-    if (result === UNHANDLED) {
+    if (child !== this.child) return
+    if (result === UNHANDLED || result === undefined) {
       this.#send({ jsonrpc: '2.0', id, error: { code: -32601, message: `不支持的方法：${method}` } })
       return
     }
@@ -309,6 +317,7 @@ export class AcpClient {
   /** 复活一个已有会话。跨进程可用（实测过）。 */
   async loadSession(sessionId, cwd = this.cwd, options = {}) {
     await this.ensureStarted()
+    if (!this.capabilities?.loadSession) throw new ProviderError('CLI 不支持恢复 ACP 会话。', 400, 'acp_load_unsupported')
     return this.request('session/load', {
       sessionId,
       cwd: cwd || process.cwd(),

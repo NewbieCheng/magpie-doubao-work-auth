@@ -4,6 +4,7 @@
  * Every route is an authenticated owner-only exact/prefix route on DSH's own
  * web server. No cookie, token, or raw credential is ever returned to the client.
  */
+import { createHash } from 'node:crypto'
 const PREFIX = '/api/dsh-doubao-work'
 const MAX_BODY_BYTES = 128 * 1024
 
@@ -54,8 +55,18 @@ function publicMessage(error) {
  * @param {{ ctx: object, manager: object, route: string, logger?: object }} options
  * @returns {() => void} route disposer
  */
-export function registerRoutes({ ctx, manager, route, logger = console }) {
+export function registerRoutes({ ctx, manager, cli, activity, route, logger = console }) {
   const connection = ctx.connection ?? ctx.get?.('connection')
+  const snapshot = (qr = false) => {
+    const state = { ...cli.status(), toolMode: manager.settings?.toolMode ?? 'dsh' }
+    if (state.loggedIn && manager.account?.uid && cli.identity === createHash('sha256').update(String(manager.account.uid)).digest('hex')) {
+      state.matchingWebUid = manager.account.uid
+    }
+    state.usage = state.loggedIn ? activity.summary(cli.identity || 'cli') : []
+    state.webUsage = manager.account ? activity.summary(`web:${manager.account.uid}`) : []
+    if (!qr) delete state.qrDataUrl
+    return { ok: true, cli: state, diagnostics: { events: activity.events, pending: activity.pending() } }
+  }
   const handler = async (req, res, peer) => {
     try {
       let admittedPeer = peer
@@ -79,6 +90,11 @@ export function registerRoutes({ ctx, manager, route, logger = console }) {
       const method = String(req.method || 'GET').toUpperCase()
 
       if (method === 'GET') {
+        if (sub === '/cli/pending') return sendJson(res, 200, { ok: true, pending: activity.pending() })
+        if (sub === '/cli') {
+          await manager.ensureReady()
+          return sendJson(res, 200, snapshot(true))
+        }
         if (sub === '/status') {
           sendJson(res, 200, await manager.getStatus())
           return
@@ -103,6 +119,38 @@ export function registerRoutes({ ctx, manager, route, logger = console }) {
 
       const body = await readJsonBody(req)
       switch (sub) {
+        case '/accounts/switch':
+        case '/accounts/remove': {
+          const result = sub === '/accounts/switch' ? await manager.switchAccount(body.uid) : await manager.removeSavedAccount(body.uid)
+          return sendJson(res, result?.ok === false ? 400 : 200, result ?? { ok: true })
+        }
+        case '/cli/login':
+          await cli.startLogin()
+          return sendJson(res, 200, snapshot(true))
+        case '/cli/cancel':
+          await cli.cancelLogin()
+          return sendJson(res, 200, snapshot())
+        case '/cli/logout':
+          await cli.logout()
+          return sendJson(res, 200, snapshot())
+        case '/cli/refresh':
+          await cli.refresh({ verify: true })
+          await manager.getModels({ force: true })
+          return sendJson(res, 200, snapshot())
+        case '/cli/mode':
+          if (!['cli', 'dsh'].includes(body.mode)) throw httpError(400, '无效工具模式。')
+          await manager.ensureReady()
+          if (manager.settings.toolMode !== body.mode) {
+            const previous = manager.settings.toolMode
+            manager.settings.toolMode = body.mode
+            try { await manager.saveSettings() } catch (error) { manager.settings.toolMode = previous; throw error }
+            activity.reset()
+            manager.invalidateCli()
+          }
+          return sendJson(res, 200, snapshot())
+        case '/cli/permission':
+          if (!activity.decide(body.id, body.allow)) throw httpError(409, '该审批不存在或已结束。')
+          return sendJson(res, 200, { ok: true, pending: activity.pending() })
         case '/login/browser':
           sendJson(res, 200, await manager.startBrowserLogin())
           return

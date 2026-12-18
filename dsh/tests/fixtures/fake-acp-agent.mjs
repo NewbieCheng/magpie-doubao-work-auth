@@ -14,6 +14,10 @@ import { stdin, stdout } from 'node:process'
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const mode = process.env.FAKE_ACP_MODE || 'normal'
+const flag = name => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined
+let clientCapabilities
+let turn = 0
+let loaded = false
 let nextServerRequestId = 9000
 const answered = new Map()
 
@@ -57,6 +61,7 @@ stdin.on('data', async (chunk) => {
     const { id, method, params } = message
 
     if (method === 'initialize') {
+      clientCapabilities = params.clientCapabilities
       if (mode === 'initfail') {
         send({ jsonrpc: '2.0', id, error: { code: -32603, message: 'internal error: 服务不可用' } })
         continue
@@ -70,7 +75,7 @@ stdin.on('data', async (chunk) => {
         result: {
           protocolVersion: 1,
           agentInfo: { name: 'fake-doubao', version: '0.0.0' },
-          agentCapabilities: { loadSession: true, sessionCapabilities: { list: {} }, promptCapabilities: {} },
+          agentCapabilities: { loadSession: !flag('--no-load'), sessionCapabilities: { list: {} }, promptCapabilities: {} },
           authMethods: [],
         },
       })
@@ -88,8 +93,11 @@ stdin.on('data', async (chunk) => {
       let fakeModels = []
       try { fakeModels = JSON.parse(process.env.FAKE_ACP_MODELS || '[]') } catch { fakeModels = [] }
       const configOptions = fakeModels.length
-        ? [{ id: 'model', name: 'Model', currentValue: fakeModels[0].modelId, availableModels: fakeModels }]
+        ? [{ id: 'model', name: 'Model', currentValue: flag('--model') || fakeModels[0].modelId, availableModels: fakeModels }]
         : []
+      if (flag('--report-model')) configOptions.push({ id: 'model', currentValue: flag('--report-model') })
+      if (flag('--report-effort')) configOptions.push({ id: 'effort', currentValue: flag('--report-effort') })
+      configOptions.push({ id: '_permissions', currentValue: flag('--report-mode') || 'ask_always' })
       send({ jsonrpc: '2.0', id, result: { sessionId, modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Always ask' }] }, configOptions } })
       notify('session/update', {
         sessionId,
@@ -99,19 +107,32 @@ stdin.on('data', async (chunk) => {
     }
 
     if (method === 'session/load') {
+      loaded = true
       // 只有存在过的会话才能 load 回来。真实 CLI 对不存在的 id 会报错，
       // 假 agent 也得照做，否则测不出「旧会话失效就新建」这条路径。
       if (params?.sessionId !== 'fake-session-1') {
         send({ jsonrpc: '2.0', id, error: { code: -32901, message: 'Session not found' } })
         continue
       }
-      send({ jsonrpc: '2.0', id, result: { modes: { currentModeId: 'default', availableModes: [] }, configOptions: [] } })
+      send({ jsonrpc: '2.0', id, result: { modes: { currentModeId: 'default', availableModes: [] }, configOptions: [{ id: '_permissions', currentValue: 'ask_always' }] } })
       continue
     }
 
     if (method === 'session/prompt') {
       const text = params?.prompt?.[0]?.text ?? ''
       const sessionId = params.sessionId
+      turn++
+      if (text === 'probe' || text === 'fs-check') {
+        const reply = { pid: process.pid, model: flag('--model'), effort: flag('--effort'), cwd: process.cwd(), turn, loaded, clientCapabilities }
+        if (text === 'fs-check') {
+          reply.read = await askClient('fs/read_text_file', { sessionId, path: 'fake.txt' })
+          reply.write = await askClient('fs/write_text_file', { sessionId, path: 'fake.txt', content: 'DENIED' })
+        }
+        notify('session/update', { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: JSON.stringify(reply) } } })
+        send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } })
+        continue
+      }
+      if (text === 'hang') continue
 
       if (mode === 'slow') continue // 永不返回，测超时
 
@@ -215,7 +236,7 @@ stdin.on('data', async (chunk) => {
             { optionId: 'reject_once', name: 'Reject', kind: 'reject_once' },
           ],
         })
-        const approved = decision?.outcome?.outcome === 'selected'
+        const approved = decision?.outcome?.outcome === 'selected' && decision.outcome.optionId === 'allow_once'
         notify('session/update', {
           sessionId,
           update: {
@@ -236,6 +257,11 @@ stdin.on('data', async (chunk) => {
       }
 
       // 普通回复：分两块推，验证流式
+      for (const update of [
+        { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '准备' } },
+        { sessionUpdate: 'tool_call', toolCallId: 'x', kind: 'read', status: 'in_progress', rawInput: { path: 'private' } },
+        { sessionUpdate: 'tool_call_update', toolCallId: 'x', status: 'completed' },
+      ]) notify('session/update', { sessionId, update })
       for (const piece of ['你', '好']) {
         notify('session/update', {
           sessionId,

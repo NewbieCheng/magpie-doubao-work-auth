@@ -3,11 +3,11 @@ import cssText from './client.css'
 
 const NS = 'dsh-doubao-work'
 const API = '/api/dsh-doubao-work'
-const GITHUB_URL = 'https://github.com/miaocell/magpie-doubao-work-auth'
+const GITHUB_URL = 'https://github.com/NewbieCheng/magpie-doubao-work-auth'
 const ACTIVE_PHASES = new Set(['starting', 'waiting', 'verifying', 'saving'])
-const EFFORT_NAMES = { low: '低', medium: '中', high: '高', xhigh: '超高', max: '最高', auto: '自动' }
-const TAB_KEYS = ['overview', 'models', 'about']
-const TAB_LABELS = { overview: '概览', models: '模型', about: '关于' }
+const EFFORT_NAMES = { none: '关闭', minimal: '极低', low: '低', medium: '中', high: '高', xhigh: '超高', max: '最高', auto: '自动' }
+const TAB_KEYS = ['overview', 'models', 'tools', 'diagnostics']
+const TAB_LABELS = { overview: '开始', models: '模型', tools: '工具与权限', diagnostics: '诊断' }
 
 const QR_CELLS = (() => {
   const size = 25
@@ -36,11 +36,12 @@ function errorText(error, fallback = '操作失败，请稍后重试。') {
   return text.length > 420 ? `${text.slice(0, 420)}…` : text
 }
 
-async function api(path, { method = 'GET', body } = {}) {
+async function api(path, { method = 'GET', body, signal } = {}) {
   let response
   try {
     response = await fetch(`${API}${path}`, {
       method,
+      signal,
       credentials: 'same-origin',
       cache: 'no-store',
       headers: method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
@@ -173,20 +174,23 @@ function Spinner({ size = 15 }) {
   return <Svg size={size} className="dbw-spin"><path d="M12 3a9 9 0 1 0 9 9" /></Svg>
 }
 
-function StatusChip({ status }) {
+function StatusChip({ status, cli }) {
   const phase = status?.login?.phase
   let label = '未登录'
   let state = 'idle'
-  if (!status) label = '连接中…'
+  if (cli?.loggedIn) {
+    state = 'ok'
+    label = 'CLI 已登录'
+  } else if (cli?.loginState === 'waiting') {
+    state = 'wait'
+    label = 'CLI 等待扫码'
+  } else if (!status) label = '连接中…'
   else if (ACTIVE_PHASES.has(phase)) {
     state = 'wait'
     label = phase === 'starting' ? '正在打开登录窗口…' : phase === 'waiting' ? '等待扫码登录…' : '正在验证登录…'
   } else if (status.loggedIn) {
     state = 'ok'
-    label = '已连接'
-  } else if ((status.acp?.count ?? 0) > 0) {
-    state = 'ok'
-    label = '本机 CLI 可用'
+    label = '网页已连接'
   }
   return (
     <span className="dbw-status-chip" data-state={state}>
@@ -271,62 +275,45 @@ function LoginWaiting({ login, busy, onCancel }) {
   )
 }
 
-function AcpStatusCard({ acp, loading, onRefresh }) {
-  const installed = Boolean(acp?.installed)
-  const count = acp?.count ?? 0
-  const ready = installed && count > 0
-  const loginRequired = Boolean(acp?.loginRequired)
-  let badgeText = '未安装'
-  let badgeTone = 'muted'
-  let title = '本机 ACP · 豆包 CLI'
-  let description = ''
-  if (!installed) {
-    badgeTone = 'muted'
-    description = '尚未检测到官方豆包 CLI。安装并登录后，模型目录会多出十几个带 · ACP 后缀的本机模型，可以读写你项目里的文件。'
-  } else if (ready) {
-    badgeText = `已启用 ${count} 个本地模型`
-    badgeTone = 'success'
-    description = `本机豆包 CLI 已就绪：选择带 · ACP 后缀（ID 以 acp- 开头）的模型时，由 CLI 在本机执行读写文件、运行命令等工具；网页模型仍然在云端沙箱里，两者自动分流。`
-  } else if (acp?.error) {
-    badgeText = loginRequired ? '等待 CLI 登录' : '暂不可用'
-    badgeTone = loginRequired ? 'warn' : 'danger'
-    description = loginRequired
-      ? '豆包 CLI 已安装，但还没有登录。在终端运行 doubao login 扫码登录，然后点「刷新模型目录」；ACP 模型使用 CLI 自己的账号额度，与网页登录互相独立。'
-      : '豆包 CLI 已安装，但探测模型清单失败。确认 CLI 已登录后点击「刷新模型目录」重试。'
-  } else {
-    badgeText = '已安装 · 待检测'
-    badgeTone = 'muted'
-    description = '已检测到豆包 CLI。点击「刷新模型目录」探测它的登录状态与可用模型。'
-  }
+function CliCard({ cli, busy, run, count, openModels }) {
+  const [confirm, setConfirm] = useState(false)
+  const waiting = cli?.loginState === 'waiting'
+  const loggedIn = cli?.loggedIn
+  const badge = !cli ? '正在检测' : !cli.installed ? '未安装' : waiting ? '等待扫码' : loggedIn ? '已登录' : cli.loginState === 'error' ? '验证失败' : cli.loginState === 'unknown' ? '待验证' : '未登录'
+  const qr = waiting && cli.qrDataUrl?.startsWith('data:image/png;base64,') ? cli.qrDataUrl : null
   return (
-    <section className="dbw-card dbw-acp-card" data-state={ready ? 'ready' : installed ? 'installed' : 'missing'}>
+    <section className="dbw-card dbw-acp-card" data-state={loggedIn ? 'ready' : 'idle'}>
       <div className="dbw-acp-head">
         <div className="dbw-acp-icon" aria-hidden="true"><TerminalIcon size={18} /></div>
         <div className="dbw-acp-title">
           <div className="dbw-acp-title-row">
-            <h3>{title}</h3>
-            <span className={`dbw-badge dbw-badge--${badgeTone}`}>{badgeText}</span>
+            <h3>官方豆包 CLI{cli?.version ? ` · ${cli.version}` : ''}</h3>
+            <span role="status" className={`dbw-badge dbw-badge--${loggedIn ? 'success' : 'muted'}`}>{badge}</span>
           </div>
-          <p>{description}</p>
+          <p>{loggedIn ? '选择带有「本机 CLI」标记的模型即可使用。CLI 与网页版独立登录，不自动切换。' : '用豆包 App 扫码，登录后自动读取 CLI 模型。无需浏览器或 Cookie。'}</p>
         </div>
-        <button type="button" className="dbw-btn dbw-btn--small" onClick={onRefresh} disabled={loading}>
-          <RefreshIcon size={14} className={loading ? 'dbw-spin' : undefined} />{loading ? '刷新中…' : '刷新模型目录'}
-        </button>
+        {loggedIn ? <button type="button" className="dbw-btn dbw-btn--small" onClick={openModels}>{count} 个 CLI 模型 <ArrowRightIcon /></button> : null}
       </div>
-      {acp?.error && installed && !ready && !loginRequired ? <p className="dbw-acp-error">CLI 探测信息：{acp.error}</p> : null}
-      {installed && !ready ? (
-        <div className="dbw-acp-commands">
-          <code>doubao login</code>
-          <span>在终端运行后扫码登录；完成后回到这里点「刷新模型目录」。</span>
-        </div>
-      ) : null}
-      {!installed && !ready ? (
-        <div className="dbw-acp-commands">
-          <code>npm i -g @bytedance/doubao-cli</code>
-          <code>doubao login</code>
-        </div>
-      ) : null}
-      <p className="dbw-acp-note"><ShieldIcon size={13} /> ACP 模型只支持文本输入，不支持图片与外层工具调用。CLI 的写文件 / 命令授权当前沿用上游默认自动批准，不经过 DSH 审批，请只在可信项目中使用。{installed && acp?.executable ? ` CLI 路径：${acp.executable}` : ''}</p>
+      {cli && !cli.installed ? <div className="dbw-acp-commands"><span>在终端安装后重新检测：</span><code>npm i -g @bytedance/doubao-cli</code></div> : null}
+      {cli?.error ? <p className="dbw-acp-error" role="alert">{cli.error}</p> : null}
+      {waiting ? <div className="dbw-cli-qr">
+        {qr ? <img src={qr} alt="官方豆包 CLI 登录二维码" draggable={false} /> : <Spinner size={24} />}
+        <p>{qr ? '请用豆包 App 扫码并确认，勿分享此二维码。' : '正在获取官方二维码…'}</p>
+        <button type="button" className="dbw-btn dbw-btn--small" disabled={!!busy} onClick={() => run('cancel')}>取消登录</button>
+      </div> : loggedIn && confirm ? <div className="dbw-hero-actions" role="group" aria-label="确认退出 CLI">
+        <span>退出会停止当前 CLI 账号的任务，不影响网页版。</span>
+        <button type="button" className="dbw-btn dbw-btn--small" disabled={!!busy} onClick={() => setConfirm(false)}>取消</button>
+        <button type="button" className="dbw-btn dbw-btn--small dbw-btn--danger" disabled={!!busy} onClick={() => { setConfirm(false); run('logout') }}>确认退出 CLI</button>
+      </div> : <div className="dbw-hero-actions">
+        {cli?.installed && !loggedIn ? <button type="button" className="dbw-btn dbw-btn--primary" disabled={!!busy} onClick={() => run('login')}>
+          {busy === 'login' ? <Spinner /> : <QrIcon />}扫码登录 CLI
+        </button> : null}
+        <button type="button" className="dbw-btn dbw-btn--small" disabled={!!busy} onClick={() => run('refresh')}>
+          <RefreshIcon className={busy === 'refresh' ? 'dbw-spin' : undefined} />{cli?.installed ? '验证登录' : '重新检测'}
+        </button>
+        {loggedIn ? <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" disabled={!!busy} onClick={() => setConfirm(true)}>退出 CLI</button> : null}
+      </div>}
+      <p className="dbw-acp-note"><ShieldIcon size={13} />官方 CLI 共用一个登录账号。{cli?.toolMode === 'dsh' ? '工具交给 DSH 处理（实验）。' : 'CLI 工具跟随当前会话权限，完全访问会自动放行。'}</p>
     </section>
   )
 }
@@ -414,10 +401,22 @@ function Onboarding({ login, busy, showCookie, setShowCookie, cookie, setCookie,
   )
 }
 
-function AccountCard({ account, busy, confirmLogout, setConfirmLogout, onLogin, onLogout }) {
+function UsageCard({ cli, refresh, busy, linked }) {
+  const rows = [...(cli?.usage || []), ...(cli?.webUsage || [])]
+  const total = key => rows.reduce((sum, row) => sum + row[key], 0).toLocaleString('zh-CN')
+  return <section className="dbw-card">
+    <div className="dbw-card-head"><h3>今日用量</h3><button className="dbw-btn dbw-btn--small" type="button" onClick={refresh} disabled={busy}><RefreshIcon /> 刷新</button></div>
+    <div className="dbw-stats">{[['requests','模型请求'],['input','输入 tokens'],['output','输出 tokens']].map(([key,label]) => <div key={key}><span>{label}</span><strong>{total(key)}</strong></div>)}</div>
+    <p className="dbw-card-sub">本次启动以来当前账号的本地统计，含估算。{linked ? '两个通道已确认同一账号，订阅额度见上方。' : 'CLI 未提供余额；网页额度只对应所选网页账号。'}</p>
+    {rows.length > 0 && <details className="dbw-usage"><summary>按模型查看</summary>{rows.map(row => <div className="dbw-saved" key={row.model}><span>{row.model}</span><span>{row.requests} 次 · {row.estimated ? '约 ' : ''}{(row.input + row.output).toLocaleString()} tokens</span></div>)}</details>}
+  </section>
+}
+
+function AccountCard({ account, accounts, busy, confirmLogout, setConfirmLogout, onLogin, onLogout, onManage }) {
+  const [remove, setRemove] = useState(null)
   const initial = String(account.name || '豆').trim().slice(0, 1).toUpperCase()
   return (
-    <section className="dbw-card dbw-account-card">
+    <section className="dbw-card dbw-accounts"><div className="dbw-account-card">
       <div className="dbw-account-main">
         <div className="dbw-avatar" aria-hidden="true">{initial}</div>
         <div className="dbw-account-text">
@@ -440,12 +439,20 @@ function AccountCard({ account, busy, confirmLogout, setConfirmLogout, onLogin, 
         ) : (
           <>
             <button type="button" className="dbw-btn dbw-btn--small" onClick={onLogin} disabled={busy.login}>
-              {busy.login ? <Spinner size={13} /> : <QrIcon size={14} />}{busy.login ? '正在打开…' : '切换账号'}
+              {busy.login ? <Spinner size={13} /> : <QrIcon size={14} />}{busy.login ? '正在打开…' : '添加账号'}
             </button>
             <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" onClick={() => setConfirmLogout(true)} disabled={busy.logout}>退出登录</button>
           </>
         )}
       </div>
+    </div>
+    {(accounts || []).filter(a => a.uid !== account.uid).map(a => <div className="dbw-saved" key={a.uid}>
+      <div><strong>{a.name}</strong><div className="dbw-card-sub">UID {a.maskedUid}</div></div>
+      <div className="dbw-account-actions">
+        <button type="button" className="dbw-btn dbw-btn--small" disabled={busy.account || busy.login} onClick={() => remove === a.uid ? setRemove(null) : onManage('switch', a.uid)}>{remove === a.uid ? '取消' : '切换'}</button>
+        <button type="button" className="dbw-btn dbw-btn--small dbw-btn--danger" disabled={busy.account || busy.login} onClick={() => remove === a.uid ? onManage('remove', a.uid) : setRemove(a.uid)}>{remove === a.uid ? '确认移除' : '移除'}</button>
+      </div>
+    </div>)}
     </section>
   )
 }
@@ -473,16 +480,16 @@ function QuotaRow({ item }) {
           <span>{item.name || '额度'}</span>
           {item.aside ? <span className="dbw-chip dbw-chip--muted">备用额度</span> : null}
         </div>
-        <span className="dbw-quota-display">{item.display || ''}</span>
+        <span className="dbw-quota-display">{used != null ? `剩余 ${Math.round(100 - used)}%` : item.display || ''}</span>
       </div>
       {used !== null ? (
-        <div className="dbw-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used)} aria-label={`${item.name || '额度'}已用比例`}>
-          <span className="dbw-progress-fill" style={{ width: `${used}%` }} data-high={used >= 85 ? 'true' : undefined} />
+        <div className="dbw-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(100-used)} aria-label={`${item.name || '额度'}剩余比例`}>
+          <span className="dbw-progress-fill" style={{ width: `${100-used}%` }} data-high={used >= 85 ? 'true' : undefined} />
         </div>
       ) : null}
-      {(item.usedNote || reset || item.note) ? (
+      {(item.usedNote || reset || item.note || used != null) ? (
         <div className="dbw-quota-foot">
-          <span>{item.usedNote || item.note || ''}</span>
+          <span>{[used != null && item.display && `已用 ${item.display}`, item.usedNote || item.note].filter(Boolean).join(' · ')}</span>
           {reset ? <span className="dbw-quota-reset"><ClockIcon size={12} /> {reset}</span> : null}
         </div>
       ) : null}
@@ -490,13 +497,13 @@ function QuotaRow({ item }) {
   )
 }
 
-function QuotaCard({ quota, loading, error, onRefresh }) {
+function QuotaCard({ quota, loading, error, onRefresh, linked }) {
   const hasData = quota && quota.ok !== false
   return (
     <section className="dbw-card dbw-quota-card">
       <div className="dbw-card-head">
         <div>
-          <h3>额度</h3>
+          <h3>{linked ? '订阅额度 · CLI 同账号（来自网页）' : '网页版订阅额度'}</h3>
           <p className="dbw-card-sub">
             {hasData
               ? [quota.plan, quota.user ? `账号 ${quota.user}` : '', quota.until ? `有效至 ${fmtDateTime(quota.until)}` : ''].filter(Boolean).join(' · ') || '实时读取自豆包工作'
@@ -606,16 +613,13 @@ function ModelRow({ model, busy, adjusting, onToggle, onAdjust }) {
             : <span className="dbw-rate" data-hot={model.rate === '0.01x' || model.rate === '免费' ? 'true' : undefined}>{model.rate}</span>) : null}
           {model.defaultEffort ? <span className="dbw-model-default">默认 {EFFORT_NAMES[model.defaultEffort] || model.defaultEffort}</span> : null}
         </div>
-        <div className="dbw-model-id">{model.id}</div>
+        <div className="dbw-model-id">{model.id}{acp && model.acpModelId ? ` · CLI ID：${model.acpModelId}` : ''}</div>
         <div className="dbw-model-meta">
           <span className="dbw-meta-item">上下文 {fmtContext(model.contextWindow)}</span>
-          {model.maxTokens ? <span className="dbw-meta-item">最大输出 {Number(model.maxTokens).toLocaleString('en-US')} tokens</span> : null}
-          {acp ? <span className="dbw-chip dbw-chip--accent">可读写本地文件</span> : null}
-          {!acp && custom ? <span className="dbw-chip dbw-chip--accent">已自定义长度</span> : null}
-          {!acp ? (
+          {!acp && model.maxTokens ? <span className="dbw-meta-item">最大输出 {Number(model.maxTokens).toLocaleString('en-US')} tokens</span> : null}
+          {custom ? <span className="dbw-chip dbw-chip--accent">已自定义长度</span> : null}
             <button type="button" className="dbw-limit-btn" onClick={onAdjust} aria-expanded={adjusting}
               aria-controls={`dbw-limits-${model.id}`}>{adjusting ? '收起' : '调整长度'}</button>
-          ) : null}
           {levels.length > 0 ? (
             <span className="dbw-level-list" aria-label="支持的推理档位">
               {levels.map((level) => <span className="dbw-chip" key={level}>{EFFORT_NAMES[level] || level}</span>)}
@@ -632,10 +636,20 @@ function ModelRow({ model, busy, adjusting, onToggle, onAdjust }) {
   )
 }
 
+const LIMIT_PRESETS_K = [[128, 16], [256, 32], [500, 64], [1000, 128]]
+
 function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
+  const acp = model.transport === 'acp'
   const [contextK, setContextK] = useState(String(Math.max(1, Math.round((model.contextWindow || 0) / 1000))))
   const [maxTokens, setMaxTokens] = useState(model.maxTokens ? String(model.maxTokens) : '')
   const [error, setError] = useState('')
+  const applyPreset = (windowK, outputK) => {
+    const output = acp ? null : outputK * 1000
+    setContextK(String(windowK))
+    setMaxTokens(output == null ? '' : String(output))
+    setError('')
+    void onSave({ contextWindow: windowK * 1000, maxTokens: output })
+  }
   const submit = (event) => {
     event.preventDefault()
     const k = Number(contextK)
@@ -644,7 +658,7 @@ function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
       return
     }
     let output = null
-    if (String(maxTokens).trim() !== '') {
+    if (!acp && String(maxTokens).trim() !== '') {
       const n = Number(maxTokens)
       if (!Number.isInteger(n) || n < 64 || n > 1000000) {
         setError('最大输出需为 64 到 1,000,000 tokens 之间的整数；留空表示使用上游默认。')
@@ -662,8 +676,17 @@ function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
   return (
     <form className="dbw-limits-editor" id={`dbw-limits-${model.id}`} onSubmit={submit}>
       <div className="dbw-limits-head">
-        <strong>自定义 {model.name} 的最大长度</strong>
-        <span>只影响 DSH 的上下文预算与发送给上游的 max_tokens，不会改变豆包账号本身的实际能力；超过上游限制时请求仍可能被拒绝。</span>
+        <strong>自定义 {model.name} 的{acp ? '上下文预算' : '最大长度'}</strong>
+        <span>{acp ? '仅用于 DSH 的上下文预算，不会修改 CLI 的实际窗口或输出限制。' : '只影响 DSH 的上下文预算与发送给上游的 max_tokens，不会改变豆包账号本身的实际能力。'}</span>
+      </div>
+      <div className="dbw-limits-presets" role="group" aria-label={`${model.name} 快捷设置`}>
+        <span className="dbw-limit-label">一键保存到当前模型（上下文{acp ? '' : ' / 最大输出'}，1K = 1000 tokens）</span>
+        {LIMIT_PRESETS_K.map(([windowK, outputK]) => (
+          <button key={windowK} type="button" className="dbw-btn dbw-btn--small" disabled={saving}
+            onClick={() => applyPreset(windowK, outputK)}>
+            {windowK}K{acp ? '' : ` / ${outputK}K`}
+          </button>
+        ))}
       </div>
       <div className="dbw-limits-grid">
         <label className="dbw-limit-field">
@@ -673,9 +696,9 @@ function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
               onChange={(event) => setContextK(event.target.value)} aria-label={`${model.name} 上下文窗口，单位千 tokens`} />
             <em>K tokens</em>
           </div>
-          <small>上游返回默认 {fmtContext(model.defaultContextWindow)}；DSH 按此计算上下文占用与自动压缩。</small>
+          <small>默认 {fmtContext(model.defaultContextWindow)}；DSH 按此计算上下文占用与自动压缩。</small>
         </label>
-        <label className="dbw-limit-field">
+        {!acp ? <label className="dbw-limit-field">
           <span className="dbw-limit-label">最大输出（max_tokens）</span>
           <div className="dbw-input-affix">
             <input type="number" inputMode="numeric" min={64} max={1000000} step={1} value={maxTokens} placeholder="使用上游默认" disabled={saving}
@@ -683,7 +706,7 @@ function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
             <em>tokens</em>
           </div>
           <small>留空使用上游默认；可填如 8192、32768、65536。设置后会作为 DSH 的默认输出上限。</small>
-        </label>
+        </label> : null}
       </div>
       {error ? <p className="dbw-inline-error" role="alert">{error}</p> : null}
       <div className="dbw-limits-actions">
@@ -698,47 +721,38 @@ function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
   )
 }
 
-function ModelsTab({ status, modelsMeta, models, loading, error, busyModel, onRefresh, onToggle, onSaveLimits, onLogin, onTab }) {
+function ModelsTab({ status, cli, modelsMeta, models, loading, error, busyModel, onRefresh, onToggle, onSaveLimits, onTab }) {
   const [query, setQuery] = useState('')
   const [editingId, setEditingId] = useState(null)
   const list = models ?? []
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return list
-    return list.filter((m) => `${m.name || ''} ${m.id || ''}`.toLowerCase().includes(q))
+    return list.filter((m) => `${m.name || ''} ${m.id || ''} ${m.acpModelId || ''}`.toLowerCase().includes(q))
   }, [list, query])
   const enabledCount = list.filter((m) => !m.hidden).length
 
-  if (!status?.loggedIn && list.length === 0) {
+  if (status && cli && !loading && !error && !cli.loggedIn && !status.loggedIn && list.length === 0) {
     return (
       <div className="dbw-tab-panel">
         <section className="dbw-card dbw-models-locked">
           <div className="dbw-models-locked-art"><BrandMark size={42} /></div>
           <h3>登录后自动读取你的模型目录</h3>
-          <p>这里不再展示写死的备用模型。登录豆包工作后，会自动从当前账号读取真正可用的网页模型、倍率、上下文长度与推理档位；登录豆包 CLI 后，还会出现可读写本地文件的 · ACP 模型。</p>
+          <p>推荐使用官方豆包 CLI，也可以单独登录网页版。两个通道的模型按账号分别读取。</p>
           <div className="dbw-hero-actions">
-            <button type="button" className="dbw-btn dbw-btn--primary" onClick={onLogin} disabled={Boolean(busyModel)}>
-              <QrIcon size={16} /> 扫码登录豆包
+            <button type="button" className="dbw-btn dbw-btn--primary" onClick={() => onTab('overview')}>
+              <QrIcon size={16} /> 前往登录
             </button>
             <span className="dbw-models-locked-hint">登录成功后模型会自动出现在这里和对话的模型选择器中。</span>
           </div>
           <p className="dbw-models-locked-note"><ShieldIcon size={13} /> 模型目录只来自当前账号的豆包工作实时返回与本机 CLI，不使用写死列表。</p>
         </section>
-        <AcpStatusCard acp={status?.acp} loading={loading} onRefresh={onRefresh} />
       </div>
     )
   }
 
   return (
     <div className="dbw-tab-panel">
-      {!status?.loggedIn && list.length > 0 ? (
-        <div className="dbw-banner dbw-banner--info">
-          <InfoIcon size={16} />
-          <div><span>网页账号尚未登录，当前只显示本机豆包 CLI 的 ACP 模型。登录网页账号后还会显示云端网页模型。</span>
-            <button type="button" className="dbw-link-btn" onClick={onLogin}>网页登录</button>
-          </div>
-        </div>
-      ) : null}
       <section className="dbw-card dbw-models-card">
         <div className="dbw-card-head dbw-card-head--models">
           <div>
@@ -746,7 +760,7 @@ function ModelsTab({ status, modelsMeta, models, loading, error, busyModel, onRe
               <h3>模型目录</h3>
               {sourceLabel(modelsMeta?.source) ? <span className="dbw-chip dbw-chip--muted">{sourceLabel(modelsMeta.source)}</span> : null}
             </div>
-            <p className="dbw-card-sub">网页模型实时来自当前账号；带 · ACP 后缀（ID 以 acp- 开头）的模型走本机豆包 CLI，可读写项目文件并执行命令，与网页模型自动分流。目录每 5 分钟自动刷新，也可手动刷新；网页模型的「调整长度」可自定义上下文窗口与最大输出；关闭开关只会把它从 DSH 模型选择器中隐藏。</p>
+            <p className="dbw-card-sub">本机 CLI 模型优先列出，可调整 DSH 上下文预算。网页模型可另设最大输出。关闭开关仅从模型选择器隐藏。</p>
           </div>
           <div className="dbw-card-actions">
             <button type="button" className="dbw-btn dbw-btn--small" onClick={onRefresh} disabled={loading}>
@@ -785,9 +799,9 @@ function ModelsTab({ status, modelsMeta, models, loading, error, busyModel, onRe
           <div className="dbw-model-list">
             {filtered.map((model) => (
               <Fragment key={model.id}>
-                <ModelRow model={model} busy={busyModel === model.id} adjusting={model.transport !== 'acp' && editingId === model.id}
+                <ModelRow model={model} busy={busyModel === model.id} adjusting={editingId === model.id}
                   onToggle={onToggle} onAdjust={() => setEditingId((prev) => prev === model.id ? null : model.id)} />
-                {model.transport !== 'acp' && editingId === model.id ? (
+                {editingId === model.id ? (
                   <ModelLimitsEditor key={model.id} model={model} saving={busyModel === model.id}
                     onCancel={() => setEditingId(null)}
                     onSave={async (patch) => {
@@ -803,71 +817,128 @@ function ModelsTab({ status, modelsMeta, models, loading, error, busyModel, onRe
         ) : null}
         {modelsMeta?.warning && list.length > 0 ? <p className="dbw-card-foot-note">模型目录读取提示：{modelsMeta.warning}</p> : null}
         <div className="dbw-models-footer">
-          <span><SparkIcon size={14} /> 每 5 分钟自动刷新模型目录；点击「刷新」立即重新读取网页目录并探测本机 CLI。</span>
-          <button type="button" className="dbw-link-btn" onClick={() => onTab('overview')}>返回概览</button>
+          <span><SparkIcon size={14} /> 目录来自当前登录的 CLI 与网页账号。</span>
+          <button type="button" className="dbw-link-btn" onClick={() => onTab('overview')}>返回开始</button>
         </div>
       </section>
-      <AcpStatusCard acp={status?.acp} loading={loading} onRefresh={onRefresh} />
     </div>
   )
 }
 
-function AboutTab() {
-  const features = [
-    ['订阅额度直接调用', '在 DSH 中直接使用豆包工作的积分额度，不需要 API Key，也不需要额外部署中间网关。'],
-    ['实时模型目录，支持自定义长度', '登录后自动读取账号真实模型菜单与倍率，每 5 分钟自动刷新；不展示写死的备用模型。每个模型都可调节上下文窗口和最大输出长度。'],
-    ['本机 ACP · 可读写本地文件', '安装并登录官方豆包 CLI 后，模型目录会多出十几个 · ACP（acp- 前缀）模型。它们走本机 CLI，能读写你项目里的文件、运行命令；网页模型与 ACP 模型按 ID 自动分流，各自使用登录账号的额度。'],
-    ['图片输入与工具调用', '用户消息里附带图片时自动上传给豆包工作；支持工具调用和思考过程展示。'],
-    ['实时额度与签到状态', '展示订阅额度、活动赠送额度、到期 / 重置时间以及每日签到状态（只读）。'],
-  ]
-  const privacy = [
-    '登录 Cookie 只在 DSH 主进程里流转，Renderer 只能看到脱敏后的账号信息。',
-    '凭据使用系统加密保存：Windows 使用 DPAPI，其他平台使用本地密钥 + AES-256-GCM。',
-    '数据目录为 ~/.dsh/doubao-work；不会写入 localStorage，也不会经过任何第三方中转服务器。',
-    '退出登录会删除当前账号的本地凭据；你也可以在豆包官网修改密码或退出其他设备。',
-  ]
-  return (
-    <div className="dbw-tab-panel">
-      <section className="dbw-card dbw-about-card">
-        <div className="dbw-about-intro">
-          <BrandMark size={40} />
-          <div><h3>豆包工作 · Doubao Work</h3><p>用订阅额度驱动 Agent。插件基于开源项目 magpie-doubao-work-auth 的协议实现，改成 DSH 原生 Provider 与设置界面。</p></div>
+function EventList({ events = [] }) {
+  return <section className="dbw-card">
+    <h3>近期模型与工具活动</h3>
+    {!events.length ? <p className="dbw-card-sub">暂无事件。使用 CLI 模型后，这里会显示近期活动。</p> : null}
+    <div className="dbw-events">{[...events].sort((a, b) => new Date(b.time) - new Date(a.time)).map((item, index) => (
+      <div className="dbw-event" key={`${item.time}-${index}`}>
+        <time>{fmtDateTime(item.time)}</time>
+        <div><strong>{item.label || item.kind}</strong>{item.detail ? <p>{item.detail}</p> : null}{item.session ? <small>会话 {item.session}</small> : null}</div>
+      </div>
+    ))}</div>
+  </section>
+}
+
+// One lightweight permission feed shared by shell and settings. No account data or QR on this channel.
+function createPermissionFeed() {
+  const listeners = new Set()
+  let snapshot = { pending: [], busy: false, error: '', inline: false }
+  let timer, controller
+  function publish(patch) {
+    snapshot = { ...snapshot, ...patch, inline: [...listeners].some(listener => listener.inline) }
+    listeners.forEach(listener => listener.update(snapshot))
+  }
+  async function poll() {
+    if (controller || snapshot.busy || document.hidden) return
+    const current = new AbortController()
+    controller = current
+    try {
+      const data = await api('/cli/pending', { signal: current.signal })
+      if (current !== controller) return
+      if (!data.ok) throw new Error(data.error || '获取授权请求失败')
+      if (snapshot.pending.length || data.pending?.length || snapshot.error) publish({ pending: data.pending || [], error: '' })
+    } catch (err) {
+      if (current === controller) publish({ pending: [], error: errorText(err) })
+    } finally {
+      if (current === controller) controller = null
+    }
+  }
+  return {
+    subscribe(update, inline) {
+      const listener = { update, inline }
+      listeners.add(listener)
+      publish({})
+      if (listeners.size === 1) {
+        timer = window.setInterval(poll, 3000)
+        document.addEventListener('visibilitychange', poll)
+      }
+      void poll()
+      return () => {
+        listeners.delete(listener)
+        if (!listeners.size) {
+          window.clearInterval(timer)
+          document.removeEventListener('visibilitychange', poll)
+          controller?.abort()
+          controller = null
+          publish({ pending: [], error: '' })
+        } else publish({})
+      }
+    },
+    async decide(id, allow) {
+      if (snapshot.busy || !snapshot.pending.some(item => item.id === id)) return
+      controller?.abort()
+      controller = null
+      publish({ busy: true, error: '' })
+      try {
+        const result = await api('/cli/permission', { method: 'POST', body: { id, allow } })
+        if (!result.ok) throw new Error(result.error || '授权请求已失效')
+        publish({ pending: result.pending || [] })
+      } catch (err) {
+        publish({ error: errorText(err) })
+      } finally { publish({ busy: false }) }
+    },
+  }
+}
+
+const permissions = createPermissionFeed()
+
+function PermissionRequests({ floating = false }) {
+  const [state, setState] = useState({ pending: [] })
+  useEffect(() => permissions.subscribe(setState, !floating), [floating])
+  const { pending, busy, error, inline } = state
+  if (floating && (inline || !pending.length)) return null
+  return <div className={floating ? 'dbw-root dbw-permission-float' : undefined}>
+    <section className="dbw-card dbw-permission" aria-label="豆包 CLI 权限请求">
+      <h3 role="status">豆包 CLI · {pending.length ? `${pending.length} 项等待审批` : '暂无待审批请求'}</h3>
+      {error ? <p role="alert" className="dbw-inline-error">{error}</p> : null}
+      {(floating ? pending.slice(0, 1) : pending).map(item => <article key={item.id}>
+        <strong>{item.title}</strong>
+        <p className="dbw-card-sub">会话：{item.session}<br />目录：{item.cwd}</p>
+        <pre>{item.detail || '缺少操作详情，请拒绝此请求。'}</pre>
+        <div className="dbw-hero-actions">
+          <button type="button" className="dbw-btn dbw-btn--small dbw-btn--danger" disabled={busy} onClick={() => permissions.decide(item.id, false)}>拒绝</button>
+          <button type="button" className="dbw-btn dbw-btn--small" disabled={busy || !item.detail || !item.session || !item.cwd} onClick={() => permissions.decide(item.id, true)}>仅允许这一次</button>
+          <small>未确认将超时拒绝</small>
         </div>
-        <div className="dbw-about-grid">
-          <div>
-            <h4 className="dbw-about-heading">能做什么</h4>
-            <ul className="dbw-feature-list">
-              {features.map(([title, text]) => <li key={title}><span className="dbw-feature-check"><CheckIcon size={12} /></span><div><strong>{title}</strong><p>{text}</p></div></li>)}
-            </ul>
-          </div>
-          <div>
-            <h4 className="dbw-about-heading"><ShieldIcon size={15} /> 数据与隐私</h4>
-            <ul className="dbw-privacy-list">
-              {privacy.map((text) => <li key={text}>{text}</li>)}
-            </ul>
-          </div>
-        </div>
-        <div className="dbw-about-tips">
-          <h4 className="dbw-about-heading"><InfoIcon size={15} /> 使用提示</h4>
-          <ul>
-            <li>每日签到领取仍需在豆包电脑版客户端操作；本插件只读取和展示签到状态。</li>
-            <li>当前版本管理一个活动账号。在面板中切换账号会替换当前保存的账号。</li>
-            <li>如遇豆包上游要求人工验证，请按提示稍后重试；插件不会自动高频重试以免延长冷却。</li>
-            <li>工具结果里的图片暂不会作为原生图片输入传给豆包工作；用户消息中附带的图片正常支持。</li>
-            <li>· ACP 模型走本机豆包 CLI：只支持文本输入，不支持图片与外层工具调用；文件读写/命令由 CLI 自己决定和执行，不经过 DSH 工具审批，当前沿用上游默认自动批准，请只在可信项目中使用。</li>
-            <li>网页登录与豆包 CLI 登录是两套独立凭据，各用各的账号额度；网页模式运行在豆包云端沙箱，碰不到本地文件。</li>
-          </ul>
-        </div>
-        <div className="dbw-about-project">
-          <div><strong>开源项目</strong><span>magpie-doubao-work-auth · MIT License</span></div>
-          <button type="button" className="dbw-btn dbw-btn--small" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>
-            GitHub <ExternalIcon size={13} />
-          </button>
-        </div>
-      </section>
-      <p className="dbw-version-line">豆包工作插件 v0.3.1 · Provider 路由 <code>doubao-work</code> · 支持网页反代与本机豆包 CLI（ACP）</p>
-    </div>
-  )
+      </article>)}
+    </section>
+  </div>
+}
+
+function ToolsTab({ cli, run, busy, events }) {
+  return <>
+    <PermissionRequests />
+    <section className="dbw-card">
+      <h3>CLI 模型的工具执行方式</h3>
+      {[
+        ['dsh', '跟随 DSH 工具与权限（默认 · 实验）', '模型按约定提出未执行的请求，由 DSH 审批和执行。拒绝 CLI 授权；若 CLI 已报告工具活动，不再转交。不是原生 MCP。'],
+        ['cli', 'CLI 自有工具', '仅完全访问范围内启用。DSH 完全访问且关闭审批时自动允许本次操作；需要审批时显示确认，超时拒绝。受限会话改用 DSH 工具。'],
+      ].map(([mode, label, hint]) => <label key={mode} className="dbw-mode">
+        <input type="radio" checked={cli?.toolMode === mode} disabled={!cli || !!busy} onChange={() => run('mode', { mode })} />
+        <span><strong>{label}</strong><span className="dbw-card-sub">{hint}</span></span>
+      </label>)}
+    </section>
+    <EventList events={events} />
+  </>
 }
 
 function NoticeStack({ error, notice, onDismissError, onDismissNotice }) {
@@ -927,8 +998,16 @@ export function DoubaoWorkSection(props = {}) {
   const [cookie, setCookie] = useState('')
   const [cookieError, setCookieError] = useState('')
   const [confirmLogout, setConfirmLogout] = useState(false)
+  const [cli, setCli] = useState(null)
+  const [cliBusy, setCliBusy] = useState('')
+  const [cliError, setCliError] = useState('')
+  const [events, setEvents] = useState([])
+  const cliRequest = useRef(null)
+  const lastCliLogin = useRef(null)
+  const modelRequest = useRef(0)
   const mountedRef = useRef(true)
   const loadedUidRef = useRef(null)
+  const quotaRequest = useRef(0)
   const prevPhaseRef = useRef('idle')
   const id = useId()
   const tabsRef = useRef(null)
@@ -953,61 +1032,118 @@ export function DoubaoWorkSection(props = {}) {
 
   const loadQuota = useCallback(async () => {
     if (!mountedRef.current) return
+    const seq = ++quotaRequest.current
     setQuotaLoading(true)
     setQuotaError('')
     try {
       const data = await api('/quota')
-      if (!mountedRef.current) return
+      if (!mountedRef.current || seq !== quotaRequest.current) return
       setQuota(data)
       if (data && data.ok === false) setQuotaError(data.error || '读取额度失败，请稍后重试。')
     } catch (error) {
-      if (!mountedRef.current) return
+      if (!mountedRef.current || seq !== quotaRequest.current) return
       setQuotaError(errorText(error, '读取额度失败，请稍后重试。'))
     } finally {
-      if (mountedRef.current) setQuotaLoading(false)
+      if (mountedRef.current && seq === quotaRequest.current) setQuotaLoading(false)
     }
   }, [])
 
   const loadModels = useCallback(async (force = false) => {
     if (!mountedRef.current) return
+    const seq = ++modelRequest.current
     setModelsLoading(true)
     setModelsError('')
     try {
       const data = await api(`/models${force ? '?refresh=1' : ''}`)
-      if (!mountedRef.current) return
+      if (!mountedRef.current || seq !== modelRequest.current) return
       if (data?.ok === false) {
         setModelsError(data.error || '读取模型目录失败，请稍后重试。')
         return
       }
-      setModels(Array.isArray(data.models) ? data.models : [])
+      setModels(Array.isArray(data.models) ? [...data.models].sort((a, b) => Number(b.transport === 'acp') - Number(a.transport === 'acp')) : [])
       setModelsMeta({ source: data.source, updatedAt: data.updatedAt, warning: data.warning || '' })
       if (data.acp) setStatus((prev) => prev ? { ...prev, acp: data.acp } : prev)
     } catch (error) {
-      if (!mountedRef.current) return
+      if (!mountedRef.current || seq !== modelRequest.current) return
       setModelsError(errorText(error, '读取模型目录失败，请稍后重试。'))
     } finally {
-      if (mountedRef.current) setModelsLoading(false)
+      if (mountedRef.current && seq === modelRequest.current) setModelsLoading(false)
     }
   }, [])
 
+  const runCli = useCallback(async (action = '', body) => {
+    if (cliRequest.current && (!action || cliRequest.current.action)) return
+    cliRequest.current?.controller.abort()
+    const current = { action, controller: new AbortController() }
+    cliRequest.current = current
+    if (action) { setCliBusy(action); setActionError(''); setNotice('') }
+    try {
+      const data = await api(action ? `/cli/${action}` : '/cli', {
+        method: action ? 'POST' : 'GET', body, signal: current.controller.signal,
+      })
+      if (cliRequest.current !== current || !mountedRef.current) return
+      if (!data.ok || !data.cli) throw new Error(data.error || '读取 CLI 状态失败。')
+      const next = data.cli
+      const changed = lastCliLogin.current !== null && lastCliLogin.current !== next.loggedIn
+      lastCliLogin.current = next.loggedIn
+      setCli(next)
+      setCliError('')
+      setEvents(data.diagnostics?.events ?? [])
+      if (changed || action === 'refresh' || action === 'logout' || (action === 'login' && next.loggedIn)) {
+        if (!next.loggedIn) setModels(prev => prev?.filter(m => m.transport !== 'acp') ?? null)
+        void loadModels(false)
+        if (next.loggedIn) setNotice('CLI 登录已确认，正在更新模型目录。')
+        else if (action === 'logout') setNotice('已退出 CLI，网页账号不受影响。')
+      }
+    } catch (err) {
+      if (current === cliRequest.current && mountedRef.current) {
+        if (action) setActionError(errorText(err))
+        else setCliError(errorText(err))
+      }
+    } finally {
+      if (current === cliRequest.current) {
+        cliRequest.current = null
+        if (action && mountedRef.current) setCliBusy('')
+      }
+    }
+  }, [loadModels])
+
   useEffect(() => {
     mountedRef.current = true
+    if (isSummary) return
     let cancelled = false
+    void runCli()
     ;(async () => {
       const data = await refreshStatus()
       if (cancelled) return
-      loadModels(false)
-      if (data?.loggedIn) loadQuota()
+      if (!data?.loggedIn || !data.account?.uid) loadModels(false)
     })()
     return () => {
       cancelled = true
       mountedRef.current = false
+      cliRequest.current?.controller.abort()
+      cliRequest.current = null
     }
-  }, [refreshStatus, loadModels, loadQuota])
+  }, [refreshStatus, loadModels, runCli, isSummary])
+
+  useEffect(() => {
+    if (isSummary) return
+    const poll = () => { if (!document.hidden) void runCli() }
+    const waiting = cli?.loginState === 'waiting'
+    if (tab === 'tools' || tab === 'diagnostics') poll()
+    const timer = waiting || cli?.loginState === 'unknown' || tab === 'tools' || tab === 'diagnostics'
+      ? window.setInterval(poll, waiting ? 1200 : 3500) : null
+    document.addEventListener('visibilitychange', poll)
+    return () => {
+      if (timer !== null) window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', poll)
+    }
+  }, [runCli, isSummary, tab, cli?.loginState])
 
   const loginPhase = status?.login?.phase || 'idle'
   const loggedIn = Boolean(status?.loggedIn)
   const accountUid = status?.account?.uid || null
+  const linked = Boolean(accountUid && accountUid === cli?.matchingWebUid)
 
   // 当登录结果或切换账号导致当前账号变化时，刷新额度和模型目录。
   useEffect(() => {
@@ -1015,6 +1151,8 @@ export function DoubaoWorkSection(props = {}) {
     if (loggedIn && accountUid) {
       if (loadedUidRef.current !== accountUid) {
         loadedUidRef.current = accountUid
+        setQuota(null)
+        void runCli()
         loadQuota()
         loadModels(false)
       }
@@ -1025,7 +1163,7 @@ export function DoubaoWorkSection(props = {}) {
         setQuotaError('')
       }
     }
-  }, [status, loggedIn, accountUid, loadQuota, loadModels])
+  }, [status, loggedIn, accountUid, loadQuota, loadModels, runCli])
 
   // 登录流程进行中时轮询状态；成功 / 失败后自动停止。
   useEffect(() => {
@@ -1109,8 +1247,7 @@ export function DoubaoWorkSection(props = {}) {
       setNotice('Cookie 登录成功，已连接到豆包工作。')
       const refreshed = await refreshStatus(true)
       if (refreshed?.loggedIn) {
-        loadedUidRef.current = refreshed.account?.uid || null
-        loadQuota()
+        void runCli()
         loadModels(true)
       }
     } catch (error) {
@@ -1136,8 +1273,7 @@ export function DoubaoWorkSection(props = {}) {
       setActionError('')
       const refreshed = await refreshStatus(true)
       if (refreshed?.loggedIn) {
-        loadedUidRef.current = refreshed.account?.uid || null
-        loadQuota()
+        void runCli()
         loadModels(true)
       }
     } catch (error) {
@@ -1146,6 +1282,27 @@ export function DoubaoWorkSection(props = {}) {
       if (mountedRef.current) setBusyFlag(busyKey, false)
     }
   }, [refreshStatus, loadQuota, loadModels, setBusyFlag])
+
+  const manageAccount = async (action, uid) => {
+    setBusyFlag('account', true)
+    setActionError('')
+    try {
+      const data = await api(`/accounts/${action}`, { method: 'POST', body: { uid } })
+      if (!mountedRef.current) return
+      if (!data.ok) throw new Error(data.error || '账号操作失败')
+      if (action === 'switch') {
+        ++quotaRequest.current
+        ++modelRequest.current
+        setQuota(null)
+        setModels(prev => prev?.filter(m => m.transport === 'acp') ?? null)
+        setConfirmLogout(false)
+      }
+      await refreshStatus()
+      void runCli()
+      setNotice(action === 'switch' ? '已切换网页账号，正在同步额度和模型。' : '已移除所选网页账号。')
+    } catch (error) { setActionError(errorText(error)) }
+    finally { setBusyFlag('account', false) }
+  }
 
   const logout = useCallback(async () => {
     setActionError('')
@@ -1246,7 +1403,7 @@ export function DoubaoWorkSection(props = {}) {
     return (
       <div className="dbw-root dbw-summary">
         <BrandMark size={20} />
-        <span>{loggedIn ? '账号已连接。在这里管理豆包工作登录、订阅额度与模型目录。' : '在这里扫码登录豆包工作，管理订阅额度与模型目录。'}</span>
+        <span>扫码登录官方豆包 CLI，管理模型、工具权限与独立网页账号。</span>
       </div>
     )
   }
@@ -1259,11 +1416,11 @@ export function DoubaoWorkSection(props = {}) {
             <div className="dbw-logo"><BrandMark size={36} /></div>
             <div className="dbw-brand-text">
               <h2>豆包工作</h2>
-              <p>用豆包工作订阅额度，在 DSH 中直接调用豆包、DeepSeek、Kimi、GLM 等模型。</p>
+              <p>优先使用本机 CLI，也可单独连接网页版。</p>
             </div>
           </div>
         )}
-        <StatusChip status={status} />
+        <StatusChip status={status} cli={cli} />
       </header>
 
       <div className="dbw-tabs" role="tablist" aria-label="豆包工作设置" ref={tabsRef}>
@@ -1278,8 +1435,16 @@ export function DoubaoWorkSection(props = {}) {
       </div>
 
       <NoticeStack error={actionError} notice={notice} onDismissError={() => setActionError('')} onDismissNotice={() => setNotice('')} />
+      {cliError ? <div className="dbw-alert dbw-alert--error" role="alert"><p>{cliError}</p><button type="button" className="dbw-link-btn" onClick={() => runCli()}>重试</button></div> : null}
 
       <div role="tabpanel" id={`${id}-overview`} aria-labelledby={`${id}-overview-tab`} hidden={tab !== 'overview'}>
+        <CliCard cli={cli} busy={cliBusy} run={runCli} count={models?.filter(m => m.transport === 'acp').length ?? 0} openModels={() => selectTab('models')} />
+        {linked && <QuotaCard linked quota={quota} loading={quotaLoading} error={quotaError} onRefresh={loadQuota} />}
+        {cli?.loggedIn || loggedIn ? <UsageCard cli={cli} linked={linked} busy={!!cliBusy} refresh={() => { void runCli(); if (loggedIn) void loadQuota() }} /> : null}
+        {cli?.loggedIn || loggedIn ? <QuickStartCard models={models} modelsMeta={modelsMeta} modelsLoading={modelsLoading}
+          onRefreshModels={() => loadModels(true)} onOpenModels={() => selectTab('models')} /> : null}
+        <details className="dbw-web" open={loginActive || loggedIn || undefined}>
+          <summary>网页版账号与额度 <span>{loggedIn ? '已连接' : '独立登录 · 可选'}</span></summary>
         {statusError && !status ? (
           <div className="dbw-card dbw-fatal" role="alert">
             <InfoIcon size={20} />
@@ -1292,12 +1457,9 @@ export function DoubaoWorkSection(props = {}) {
           <LoginWaiting login={status.login} busy={busy} onCancel={cancelBrowserLogin} />
         ) : loggedIn && status.account ? (
           <>
-            <AccountCard account={status.account} busy={busy} confirmLogout={confirmLogout}
+            <AccountCard account={status.account} accounts={status.accounts} onManage={manageAccount} busy={busy} confirmLogout={confirmLogout}
               setConfirmLogout={setConfirmLogout} onLogin={openBrowserLogin} onLogout={logout} />
-            <QuotaCard quota={quota} loading={quotaLoading} error={quotaError} onRefresh={loadQuota} />
-            <QuickStartCard models={models} modelsMeta={modelsMeta} modelsLoading={modelsLoading}
-              onRefreshModels={() => loadModels(true)} onOpenModels={() => selectTab('models')} />
-            <AcpStatusCard acp={status.acp} loading={modelsLoading} onRefresh={() => loadModels(true)} />
+            {!linked && <QuotaCard quota={quota} loading={quotaLoading} error={quotaError} onRefresh={loadQuota} />}
             <p className="dbw-security-line"><ShieldIcon size={13} /> 凭据仅保存在本机主进程的加密保管库中，界面不会接触 Cookie。</p>
           </>
         ) : (
@@ -1306,21 +1468,36 @@ export function DoubaoWorkSection(props = {}) {
               setShowCookie={setShowCookie} cookie={cookie} setCookie={setCookie} cookieError={cookieError}
               onSubmitCookie={submitCookie} onLogin={openBrowserLogin} onCancel={cancelBrowserLogin}
               onImportBrowser={() => importFrom('browser')} onImportDesktop={() => importFrom('desktop')} />
-            <AcpStatusCard acp={status.acp} loading={modelsLoading} onRefresh={() => loadModels(true)} />
           </>
         )}
+        </details>
       </div>
 
       <div role="tabpanel" id={`${id}-models`} aria-labelledby={`${id}-models-tab`} hidden={tab !== 'models'}>
         {tab === 'models' ? (
-          <ModelsTab status={status} modelsMeta={modelsMeta} models={models} loading={modelsLoading}
+          <ModelsTab status={status} cli={cli} modelsMeta={modelsMeta} models={models} loading={modelsLoading}
             error={modelsError} busyModel={busyModel} onRefresh={() => loadModels(true)} onToggle={toggleModel}
-            onSaveLimits={saveModelLimits} onLogin={() => { selectTab('overview'); openBrowserLogin() }} onTab={selectTab} />
+            onSaveLimits={saveModelLimits} onTab={selectTab} />
         ) : null}
       </div>
 
-      <div role="tabpanel" id={`${id}-about`} aria-labelledby={`${id}-about-tab`} hidden={tab !== 'about'}>
-        {tab === 'about' ? <AboutTab /> : null}
+      <div role="tabpanel" id={`${id}-tools`} aria-labelledby={`${id}-tools-tab`} hidden={tab !== 'tools'}>
+        {tab === 'tools' ? <ToolsTab cli={cli} busy={cliBusy} run={runCli} events={events} /> : null}
+      </div>
+      <div role="tabpanel" id={`${id}-diagnostics`} aria-labelledby={`${id}-diagnostics-tab`} hidden={tab !== 'diagnostics'}>
+        {tab === 'diagnostics' ? <>
+          <section className="dbw-card">
+            <div className="dbw-card-head"><h3>豆包工作 v0.4.0</h3>
+              <button type="button" className="dbw-btn dbw-btn--small" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>GitHub <ExternalIcon size={13} /></button>
+            </div>
+            <p>官方 CLI：{cli?.version || (cli?.installed ? '已安装' : '未检测到')} · {cli?.loggedIn ? '已登录' : '未确认登录'}</p>
+            {cli?.executable ? <p className="dbw-card-sub dbw-path">{cli.executable}</p> : null}
+            <p>网页账号：{loggedIn ? '已连接' : '未连接'}</p>
+            {cli?.error || modelsError || modelsMeta?.warning ? <p className="dbw-acp-error">{cli?.error || modelsError || modelsMeta.warning}</p> : null}
+            <p className="dbw-card-foot-note">CLI 凭据由官方客户端管理。网页凭据由本机主进程加密保存。两个通道单独退出。</p>
+          </section>
+          <EventList events={events} />
+        </> : null}
       </div>
     </section>
   )
@@ -1348,6 +1525,10 @@ export function apply(ctx) {
     document.head.appendChild(style)
     return () => { style.remove() }
   }, `${NS}: styles`)
+
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: `${NS}.cli-permissions`, order: 22,
+  }, () => <PermissionRequests floating />))
 
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',

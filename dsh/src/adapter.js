@@ -5,12 +5,15 @@
  * 图片上传、上下文复用、额度墙冷却），这里只负责 DSH 词汇的进出转换。
  */
 import { BASE } from './magpie/session.mjs'
+import { proposalFor, proposalEvents } from './proposal.js'
 import { buildUpstreamBody, parseSseEvents, openAiEventsToChunks, lastUserTextFromMessages } from './conversion.js'
 
 export const ROUTE = 'doubao-work'
 export const DISPLAY_NAME = '豆包工作'
 
 const EFFORT_LABELS = {
+  none: '关闭',
+  minimal: '极低',
   low: '低',
   medium: '中',
   high: '高',
@@ -114,7 +117,7 @@ function retryAfterOf(response) {
   return undefined
 }
 
-export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, getAttachments, resolveWorkDir }) {
+export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, getAttachments, resolveWorkDir, activity, policyFor }) {
   if (typeof LlmAdapter !== 'function') throw new Error('createDoubaoAdapterClass requires LlmAdapter')
   if (typeof LlmError !== 'function') throw new Error('createDoubaoAdapterClass requires LlmError')
   if (typeof chat !== 'function') throw new Error('createDoubaoAdapterClass requires chat()')
@@ -154,10 +157,15 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
 
     async *stream(options) {
       let failure
+      const start = Date.now()
+      const mark = label => activity?.record('stream', label, options.sessionId, `${options.model} · ${Date.now() - start} ms`)
+      let plan
+      let usageAccount
       try {
         if (options.provider !== ROUTE) {
           throw new LlmError(`Unknown Doubao Work route "${options.provider}"`, 'UNKNOWN_MODEL')
         }
+        const webUid = manager.account?.uid
         const model = await manager.findModel(options.model, options.signal)
         if (!model) {
           throw new LlmError(`豆包工作当前账号没有模型 "${options.model}"，请刷新模型列表后重试。`, 'UNKNOWN_MODEL')
@@ -170,28 +178,37 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
         }
         let response
         if (model.transport === 'acp') {
-          // 本地 CLI 通路：只把最后一轮用户文本交给 ACP，工具由豆包 CLI 在本机执行。
+          // CLI owns its native session. In proposal mode DSH owns the tool loop.
           if (!manager.acp) throw new LlmError('本地 ACP 能力没有初始化。', 'UNKNOWN')
-          const prompt = lastUserTextFromMessages(options.messages)
-          if (!prompt.trim()) {
+          if (!lastUserTextFromMessages(options.messages).trim()) {
             throw new LlmError('ACP 本地模型只支持文本输入，请在最后一条消息里输入文字。', 'UNSUPPORTED_CONTENT')
           }
-          let cwd
-          try { cwd = typeof resolveWorkDir === 'function' ? resolveWorkDir(options.sessionId) : undefined } catch { cwd = undefined }
-          if (!cwd) {
-            try { cwd = typeof resolveWorkDir === 'function' ? resolveWorkDir() : process.cwd() } catch { cwd = process.cwd() }
-          }
+          const cwd = resolveWorkDir?.(options.sessionId)
+          if (!cwd || !options.sessionId) throw new LlmError('CLI 需要绑定本机 DSH 会话与项目目录。', 'INVALID_REQUEST')
+          const policy = policyFor?.(options.sessionId, cwd)
+          const native = manager.settings?.toolMode === 'dsh' || options.messages?.at(-1)?.role === 'tool' || (policy && policy.mode !== 'danger-full-access')
+          if (policy) activity?.record('policy', `DSH · ${policy.preset}`, options.sessionId, `${policy.mode} / ${policy.approval} → ${native ? 'DSH 工具' : 'CLI 工具'}`)
+          if (native) plan = await proposalFor(options)
+          const prompt = plan?.prompt ?? lastUserTextFromMessages(options.messages)
+          usageAccount = manager.acp.cli?.identity || 'cli'
+          mark('启动 CLI 请求')
           response = await manager.acp.chat({
             model: options.model,
+            rawModelId: model.acpModelId,
+            effort: options.reasoningEffort ?? model.defaultEffort,
+            proposeOnly: Boolean(plan),
+            onToolActivity: () => { if (plan) plan.usedCli = true },
             prompt,
-            cwd: cwd || process.cwd(),
-            sessionKey: options.sessionId ? String(options.sessionId) : '',
+            cwd,
+            sessionKey: String(options.sessionId),
             signal: options.signal,
           })
         } else {
+          usageAccount = `web:${manager.account?.uid}`
           const session = await manager.getSession(options.signal)
+          if (webUid && webUid !== manager.account?.uid) throw new LlmError('网页账号已变更，请重新发送请求。', 'INVALID_REQUEST')
           const attachments = typeof getAttachments === 'function' ? getAttachments() : undefined
-          const body = await buildUpstreamBody(options, { attachments })
+          const body = await buildUpstreamBody({ ...options, maxTokens: options.maxTokens ?? model.maxTokens }, { attachments })
           response = await chat(session, `${BASE}/v1/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -236,11 +253,23 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
           return
         }
 
-        const events = parseSseEvents(response.body, options.signal)
-        for await (const chunk of openAiEventsToChunks(events, { provider: options.provider, model: options.model })) {
+        const stream = parseSseEvents(response.body, options.signal)
+        let first = true, text = true, estimated = true
+        const events = (async function* () {
+          for await (const event of stream) {
+            if (event.usage?.estimated === false) estimated = false
+            if (first) { mark('收到首个增量事件'); first = false }
+            yield event
+          }
+        })()
+        for await (const chunk of openAiEventsToChunks(plan ? proposalEvents(events, plan) : events, { provider: options.provider, model: options.model })) {
+          if (chunk.type === 'usage') activity?.count(usageAccount, model.id, chunk.usage, estimated)
+          if (text && chunk.type === 'text-delta') { mark('输出首段正文'); text = false }
+          if (chunk.type === 'finish') mark(`结束 · ${chunk.reason.kind}`)
           yield chunk
         }
       } catch (error) {
+        mark(options.signal?.aborted ? '已停止' : '请求失败')
         if (options.signal?.aborted) {
           failure = { code: 'ABORTED', message: '已取消请求。' }
           yield { type: 'finish', reason: { kind: 'aborted', failure } }

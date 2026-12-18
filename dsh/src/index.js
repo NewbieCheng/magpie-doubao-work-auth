@@ -10,6 +10,8 @@ import { chat } from './magpie/chat.mjs'
 import { setUpstreamFetch } from './magpie/http.mjs'
 import { AccountManager } from './accounts.js'
 import { AcpManager } from './acp.js'
+import { DoubaoCli } from './cli.js'
+import { Activity, cliDecision, sessionPolicy } from './activity.js'
 import { createDoubaoAdapterClass, ROUTE } from './adapter.js'
 import { registerRoutes } from './server.js'
 
@@ -50,7 +52,14 @@ export function apply(ctx) {
     }
   }
 
-  const acp = new AcpManager({ logger })
+  const activity = new Activity()
+  const cli = new DoubaoCli({ onAuthChanged: () => {
+    if (!manager || manager.disposed) return
+    activity.reset()
+    manager.invalidateCli()
+    manager.getModels({ force: true }).catch(() => {})
+  } })
+  const acp = new AcpManager({ logger, cli, onPermission: request => cliDecision(ctx, activity, request), onActivity: event => activity.tool(event) })
   manager = new AccountManager({
     fetcher,
     logger,
@@ -63,14 +72,14 @@ export function apply(ctx) {
 
   // 启动时即可读取本地账号元信息；单个操作内部会等待 ensureReady()。
   let catalogTimer = null
-  manager.ensureReady().then(() => {
+  Promise.all([manager.ensureReady(), cli.refresh()]).then(() => {
     if (manager.disposed) return
     // 已有网页账号或已装豆包 CLI 时，启动即尝试更新一次真实模型目录（含 ACP 模型）。
     if (manager.hasAccount() || manager.acp?.installed()) manager.getModels({ force: true }).catch(() => {})
     // 每 5 分钟自动刷新一次模型目录；目录有变化时会通过 llm/models-updated 通知 DSH。
     catalogTimer = setInterval(() => {
       if (manager.disposed || (!manager.hasAccount() && !manager.acp?.installed())) return
-      manager.getModels({ force: true }).catch((error) => {
+      cli.refresh().then(() => manager.disposed ? undefined : manager.getModels({ force: true })).catch((error) => {
         logger.warn?.(`[${ROUTE}] periodic model catalog refresh failed: ${String(error?.message || error)}`)
       })
     }, 5 * 60_000)
@@ -84,6 +93,8 @@ export function apply(ctx) {
       clearInterval(catalogTimer)
       catalogTimer = null
     }
+    cli.dispose()
+    activity.reset()
     manager.dispose()
   }, `${ROUTE}: account manager`)
 
@@ -92,15 +103,13 @@ export function apply(ctx) {
     try {
       const agents = ctx.get('agents')
       const workingDirectory = ctx.get('workingDirectory')
-      const agent = (sessionId ? agents?.get?.(sessionId) : undefined) ?? agents?.currentInitiator?.()
+      if (!sessionId) return undefined
+      const agent = agents?.get?.(sessionId)
       const session = agent?.session
-      if (session) {
-        const dir = workingDirectory?.get?.(session)
-        if (dir) return dir
-      }
-      return workingDirectory?.defaultDirectory || process.cwd()
+      if (!session || session.id !== sessionId || workingDirectory?.host?.(session)) return undefined
+      return workingDirectory?.get?.(session)
     } catch {
-      return process.cwd()
+      return undefined
     }
   }
 
@@ -109,6 +118,8 @@ export function apply(ctx) {
     LlmError,
     chat,
     manager,
+    activity,
+    policyFor: (id, cwd) => sessionPolicy(ctx, id, cwd),
     getAttachments: () => ctx.get('attachments'),
     resolveWorkDir,
   })
@@ -120,7 +131,7 @@ export function apply(ctx) {
   // 模型路由仍可工作，账号凭据通过配置文件里的默认账号或本地数据目录提供。
   ctx.inject(['webServer', 'connection'], (child) => {
     child.effect(
-      () => registerRoutes({ ctx: child, manager, route: ROUTE, logger }),
+      () => registerRoutes({ ctx: child, manager, cli, activity, route: ROUTE, logger }),
       `${ROUTE}: settings API`,
     )
   })

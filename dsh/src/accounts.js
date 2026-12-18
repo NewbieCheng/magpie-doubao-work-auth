@@ -76,7 +76,7 @@ function sanitizeModelOverrides(raw) {
 
 function modelSignature(models) {
   return (models ?? []).map((m) => [
-    m.id, m.name, m.rate, m.contextWindow, m.maxTokens,
+    m.id, m.name, m.rate, m.contextWindow, m.maxTokens, m.acpModelId,
     (m.levels ?? []).join(','), m.defaultEffort ?? '', m.transport ?? 'web',
   ].join(':')).join('|')
 }
@@ -172,6 +172,9 @@ export class AccountManager {
     this.acp = acp ?? null
 
     this.account = undefined
+    this.accounts = new Map()
+    this.accountWrites = Promise.resolve()
+    this.catalogEpoch = 0
     this.settings = undefined
     this.session = null
     this.sessionUid = null
@@ -197,28 +200,19 @@ export class AccountManager {
       ? [...new Set(settings.hiddenModels.filter((id) => typeof id === 'string' && id))]
       : []
     this.settings = {
+      toolMode: settings?.toolMode === 'cli' ? 'cli' : 'dsh',
       hiddenModels: hidden,
       modelOverrides: sanitizeModelOverrides(settings?.modelOverrides),
     }
     this._liveSignature = null
     const meta = await readJson(META_FILE(), null)
-    if (meta?.uid) {
-      this.account = toPublicAccount(meta)
-    } else {
-      // 兼容 account.json 缺失但保管库里已有账号的情况（例如手动迁移）。
-      try {
-        const accounts = await listAccounts()
-        const latest = accounts.sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0))[0]
-        if (latest) {
-          this.account = toPublicAccount(latest)
-          await atomicWriteJson(META_FILE(), this.account)
-        } else {
-          this.account = null
-        }
-      } catch {
-        this.account = null
-      }
+    // The vault is authoritative. Only retain a public snapshot, never cookie data.
+    for (const entry of await listAccounts()) {
+      const account = toPublicAccount(entry)
+      if (account) this.accounts.set(account.uid, account)
     }
+    this.account = this.accounts.get(String(meta?.uid)) ?? this.publicAccounts()[0] ?? null
+    if (this.account && this.account.uid !== meta?.uid) await atomicWriteJson(META_FILE(), this.account)
   }
 
   dispose() {
@@ -233,6 +227,20 @@ export class AccountManager {
 
   getPublicAccount() {
     return this.account ? { ...this.account } : null
+  }
+
+  publicAccounts() {
+    return [...this.accounts.values()].sort((a, b) => b.savedAt - a.savedAt).map(account => ({ ...account }))
+  }
+
+  _mutate(operation) {
+    const job = this.accountWrites.then(async () => {
+      await this.ensureReady()
+      if (this.disposed) throw new Error('插件已停用。')
+      return operation()
+    })
+    this.accountWrites = job.catch(() => {})
+    return job
   }
 
   hasAccount() {
@@ -252,7 +260,21 @@ export class AccountManager {
     await atomicWriteJson(settingsFile(), this.settings)
   }
 
+  invalidateCli() {
+    this.catalogEpoch++
+    this.modelsRefresh = null
+    this.acp?.reset?.()
+    const cache = this.modelsCache
+    if (cache) {
+      cache.catalog = new Map([...cache.catalog].filter(([, m]) => m.transport !== 'acp'))
+      cache.models = cache.models.filter(m => m.transport !== 'acp')
+      cache.updatedAt = 0
+    }
+    this.onModelsChanged()
+  }
+
   async clearSession() {
+    this.catalogEpoch++
     this.session = null
     this.sessionUid = null
     this.checkinCache = null
@@ -262,26 +284,55 @@ export class AccountManager {
   }
 
   async setAccount(meta) {
-    this.account = meta ? toPublicAccount(meta) : null
-    if (this.account) await atomicWriteJson(META_FILE(), this.account)
+    const account = toPublicAccount(meta)
+    if (account) await atomicWriteJson(META_FILE(), account)
     else {
-      try { await unlink(META_FILE()) } catch { /* 没有就算了 */ }
+      try { await unlink(META_FILE()) } catch (error) { if (error.code !== 'ENOENT') throw error }
     }
+    this.account = account
+    if (account) this.accounts.set(account.uid, account)
     await this.clearSession()
     this.onAuthChanged(Boolean(this.account))
+    this.onModelsChanged()
   }
 
-  async logout() {
-    await this.ensureReady()
-    await this.cancelLogin().catch(() => {})
-    const previous = this.account?.uid
-    if (previous) {
-      try { await removeAccount(previous) } catch { /* 文件不存在时忽略 */ }
+  switchAccount(uid) {
+    return this._mutate(async () => {
+      const target = this.accounts.get(uid)
+      if (!target) return { ok: false, error: '未找到已保存的网页账号。' }
+      await this.cancelLogin()
+      if (this.account?.uid !== uid) await this.setAccount(target)
+      this.setLoginState({ phase: 'idle' })
+      return { ok: true, account: this.getPublicAccount(), accounts: this.publicAccounts() }
+    })
+  }
+
+  removeSavedAccount(uid) {
+    return this._mutate(() => this._removeSavedAccount(uid))
+  }
+
+  async _removeSavedAccount(uid) {
+    if (!this.accounts.has(uid)) return { ok: false, error: '未找到已保存的网页账号。' }
+    const active = this.account?.uid === uid
+    if (active) await this.cancelLogin()
+    await removeAccount(uid)
+    this.accounts.delete(uid)
+    if (active) {
+      // Never keep a removed account's live session if the metadata write fails.
+      this.account = null
+      await this.clearSession()
+      await this.setAccount(this.publicAccounts()[0] ?? null)
+      this.setLoginState({ phase: 'idle' })
     }
-    await this.setAccount(null)
-    this.loginState = { phase: 'idle', startedAt: null, error: null, browserName: null }
-    this.onModelsChanged()
-    return { ok: true }
+    return { ok: true, account: this.getPublicAccount(), accounts: this.publicAccounts() }
+  }
+
+  logout() {
+    return this._mutate(async () => {
+      if (this.account) return this._removeSavedAccount(this.account.uid)
+      await this.cancelLogin()
+      return { ok: true, account: null, accounts: this.publicAccounts() }
+    })
   }
 
   // ---------------------------------------------------------------- session
@@ -298,16 +349,18 @@ export class AccountManager {
       )
       this.sessionUid = this.account.uid
     }
+    const session = this.session
     try {
-      await this.session.ready(signal)
+      await session.ready(signal)
+      if (session !== this.session) throw new ProviderError('网页账号已切换，请重新请求。', 409, 'account_changed')
     } catch (error) {
-      if (error?.signIn) {
+      if (session === this.session && error?.signIn) {
         this.session = null
         this.sessionUid = null
       }
       throw error
     }
-    return this.session
+    return session
   }
 
   // ---------------------------------------------------------------- login
@@ -341,7 +394,11 @@ export class AccountManager {
       { fetcher: this.fetcher, importer },
     )
     await session.ready()
-    const previousUid = this.account?.uid
+    return this._mutate(() => this._saveLogin(session, cookies, profile, meta))
+  }
+
+  async _saveLogin(session, cookies, profile, meta) {
+    meta.signal?.throwIfAborted()
     const saved = await saveAccount({
       uid: session.uid,
       name: session.name || '豆包工作账号',
@@ -352,16 +409,12 @@ export class AccountManager {
       bot: session.bot || '',
       cookies,
     })
-    if (previousUid && previousUid !== String(session.uid)) {
-      try { await removeAccount(previousUid) } catch { /* 旧账号文件可能已不存在 */ }
-    }
     await this.setAccount({
       uid: saved.uid,
       name: session.name || '豆包工作账号',
       profile,
       savedAt: Date.now(),
     })
-    this.onModelsChanged()
     // 登录成功后立即在后台拉取账号真实模型目录，无需用户手动刷新。
     queueMicrotask(() => {
       if (!this.disposed) this.getModels({ force: true }).catch(() => {})
@@ -528,6 +581,7 @@ export class AccountManager {
       })
       const account = await this.completeLogin(cookies, {
         profile: 'browser-login',
+        signal: controller.signal,
         clientInfo: clientInfoFromCookies(cookies),
       })
       if (attempt.cancelled || this.activeLogin !== attempt || this.disposed) return
@@ -575,10 +629,13 @@ export class AccountManager {
     if (!this.account?.uid) {
       return { ok: false, error: '请先登录豆包工作账号。', code: 'sign_in_required', signIn: 'expired' }
     }
+    const account = this.account
+    const stale = { ok: false, error: '网页账号已切换，请刷新额度。', code: 'account_changed' }
     try {
       const session = await this.getSession()
       const settle = async (path, body) => {
         for (let attempt = 0; attempt < 2; attempt += 1) {
+          if (account !== this.account) return undefined
           try {
             return await session.json(path, body)
           } catch (error) {
@@ -590,6 +647,7 @@ export class AccountManager {
         return undefined
       }
       const summary = await settle('/alice/commerce/sale/subscription/quota/summary/', { product_line: 'membership' })
+      if (account !== this.account) return stale
       if (!summary) {
         return { ok: false, error: '额度汇总暂时取不到，请稍后再试。' }
       }
@@ -598,14 +656,17 @@ export class AccountManager {
         status_in: [1, 2, 3, 4],
         with_limit_status: true,
       })
+      if (account !== this.account) return stale
       let checkin = this.checkinCache
       if (!checkin || Date.now() - this.checkinAt > CHECKIN_FRESH_MS) {
         try {
           checkin = readCheckin(await session.json('/alice/ug/campaign/v3/detail/', { campaign_group_code: CAMPAIGN_SCENE }))
+          if (account !== this.account) return stale
           this.checkinCache = checkin
           this.checkinAt = Date.now()
         } catch { /* 签到状态不影响额度 */ }
       }
+      if (account !== this.account) return stale
       const raw = normalizeQuota(overview ?? {}, summary, session.name, checkin, cards)
       return {
         ok: true,
@@ -618,6 +679,7 @@ export class AccountManager {
         ...(raw.error ? { warning: raw.error } : {}),
       }
     } catch (error) {
+      if (account !== this.account) return stale
       const signIn = error?.signIn ? { signIn: error.signIn } : {}
       return {
         ok: false,
@@ -642,10 +704,10 @@ export class AccountManager {
     else if (Number.isFinite(model.rate)) rate = `${model.rate}x`
     else if (model.rateText) rate = String(model.rateText)
     const levels = Object.keys(model.levels || {})
-    const defaultContextWindow = Number(mapped?.limit?.context || model.context || 256_000)
+    const defaultContextWindow = Number((transport === 'acp' ? model.context : mapped?.limit?.context) || model.context || 256_000)
     const override = this.settings?.modelOverrides?.[id] || {}
     const contextWindow = override.contextWindow ?? defaultContextWindow
-    const maxTokens = override.maxTokens
+    const maxTokens = transport === 'acp' ? undefined : override.maxTokens
     return {
       id,
       name: model.name || id,
@@ -681,7 +743,10 @@ export class AccountManager {
       return this.modelsCache
     }
     if (this.modelsRefresh) return this.modelsRefresh
-    this.modelsRefresh = (async () => {
+    const epoch = this.catalogEpoch
+    const stale = () => epoch !== this.catalogEpoch || this.disposed
+    const discarded = { ok: false, source: 'unavailable', updatedAt: Date.now(), models: [], catalog: new Map(), warning: '账号状态已变更，请刷新目录。' }
+    this.modelsRefresh = Promise.resolve().then(async () => {
       try {
         let webCatalog = new Map()
         let webWarning = ''
@@ -695,6 +760,7 @@ export class AccountManager {
           } catch (error) {
             webWarning = `实时模型目录读取失败：${publicError(error)}`
           }
+          if (stale()) return discarded
           // 网页目录刷新失败时保留上次成功读取的网页目录（不保留写死的基线）。
           if (webCatalog.size === 0) {
             const previousWeb = new Map(
@@ -722,9 +788,9 @@ export class AccountManager {
               if (!item?.id || item.id === 'acp-') continue
               acpCatalog.set(item.id, {
                 name: item.name || item.id,
-                context: 256_000,
-                levels: {},
-                defaultEffort: null,
+                context: item.contextWindow || item.context || 256_000,
+                levels: Object.fromEntries((item.levels || []).map(level => [level, {}])),
+                defaultEffort: item.defaultEffort ?? null,
                 rateText: '本机 CLI',
                 transport: 'acp',
                 acpModelId: item.acpModelId || null,
@@ -736,7 +802,8 @@ export class AccountManager {
           }
         }
 
-        const catalog = new Map([...webCatalog, ...acpCatalog])
+        if (stale()) return discarded
+        const catalog = new Map([...acpCatalog, ...webCatalog])
         const hidden = this.hiddenSet()
         const models = [...catalog].map(([id, model]) => this._publicModel(id, model, hidden))
         const warnings = []
@@ -768,6 +835,7 @@ export class AccountManager {
         if (models.length > 0 || this._liveSignature) this._maybeNotifyModels()
         return this.modelsCache
       } catch (error) {
+        if (stale()) return discarded
         const message = publicError(error)
         // 极端情况下（代码/数据异常）保留上次成功的实时目录，否则返回空并说明原因。
         const previous = this.modelsCache
@@ -789,9 +857,9 @@ export class AccountManager {
         this._maybeNotifyModels()
         return this.modelsCache
       } finally {
-        this.modelsRefresh = null
+        if (epoch === this.catalogEpoch) this.modelsRefresh = null
       }
-    })()
+    })
     return this.modelsRefresh
   }
 
@@ -856,6 +924,7 @@ export class AccountManager {
     const current = result.models.find((model) => model.id === target)
     if (!current) return { ok: false, error: '找不到这个模型，请先刷新实时模型目录。' }
     const next = { ...(this.settings.modelOverrides[target] || {}) }
+    if (current.transport === 'acp' && patch.maxTokens != null) return { ok: false, error: 'CLI 不提供最大输出设置。' }
     const fields = [
       ['contextWindow', CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX, '上下文窗口'],
       ['maxTokens', MAX_TOKENS_MIN, MAX_TOKENS_MAX, '最大输出'],
@@ -882,7 +951,7 @@ export class AccountManager {
     let updated = current
     if (entry) {
       updated = this._publicModel(target, entry, this.hiddenSet())
-      if (this.modelsCache) {
+      if (this.modelsCache?.catalog?.get(target) === entry) {
         this.modelsCache.models = this.modelsCache.models.map((model) => model.id === target ? updated : model)
       }
     }
@@ -914,13 +983,14 @@ export class AccountManager {
     await this.ensureReady()
     const acp = this.acp?.status?.() ?? {
       installed: false, executable: '', count: 0, ready: false, probed: false,
-      updatedAt: null, error: null, loginRequired: false, autoApprove: true,
+      updatedAt: null, error: null, loginRequired: false, autoApprove: false,
     }
     return {
       ok: true,
-      version: '0.3.1',
+      version: '0.4.0',
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
+      accounts: this.publicAccounts(),
       login: this.getLoginState(),
       models: this.getModelSummary(),
       acp,

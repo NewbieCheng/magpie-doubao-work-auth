@@ -1,225 +1,200 @@
-/**
- * 本地豆包 CLI（ACP）通路。
- *
- * 上游 magpie 的 `next` 分支新增了 `acp-` 前缀模型：请求经本机
- * `doubao acp serve` 执行，工具（读写文件、执行命令）跑在用户电脑上，
- * 不再受网页版服务端沙箱限制。这里把上游 index.mjs 里的 ACP 接线搬进
- * DSH Host：模型探测、会话表、授权/文件读写回调、以及给 adapter 用的 chat 入口。
- *
- * 注意：ACP 模型只依赖本机 CLI（`doubao login`），与网页账号是两套登录。
- */
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
-import { AcpClient, cliAvailable, findCli } from './magpie/acp.mjs'
+/** Doubao CLI sessions stay isolated from web credentials and other DSH sessions. */
+import { createHash } from 'node:crypto'
+import { statSync } from 'node:fs'
+import { isAbsolute, resolve } from 'node:path'
+import { AcpClient, cliAvailable, denyPermission, findCli } from './magpie/acp.mjs'
 import { acpModelId, chatAcp } from './magpie/acp-chat.mjs'
+import { ProviderError } from './magpie/errors.mjs'
 
-const ACP_CATALOG_TTL = 5 * 60 * 1000
-const ACP_FAIL_TTL = 30 * 1000
-const ACP_SESSION_LIMIT = 200
-
-function sliceLines(content, line, limit) {
-  const start = Number(line)
-  const count = Number(limit)
-  if (!Number.isFinite(start) && !Number.isFinite(count)) return content
-  const lines = content.split('\n')
-  const from = Number.isFinite(start) && start > 1 ? start - 1 : 0
-  const to = Number.isFinite(count) && count > 0 ? from + count : undefined
-  return lines.slice(from, to).join('\n')
-}
-
-function looksLikeLoginRequired(text) {
-  return /login_required|未登录|还没登录|请先?登录|auth_unavailable|Authentication required|doubao login/i.test(String(text || ''))
-}
+const emptyCatalog = () => ({ at: 0, models: [], error: null, probed: false })
+const loginRequired = text => /login_required|未登录|还没登录|请先?登录|auth_unavailable|Authentication required|doubao login/i.test(String(text || ''))
 
 export class AcpManager {
-  constructor({ logger = console, fallbackCwd, exe, args } = {}) {
+  constructor({ logger = console, fallbackCwd, exe, args, cli, onPermission, onActivity } = {}) {
     this.logger = logger
     this.fallbackCwd = fallbackCwd
-    // exe/args 仅用于测试时用假 agent 顶替官方 doubao CLI。
     this.exeOverride = exe
     this.argsOverride = args
-    this.client = null
-    this.catalog = { at: 0, models: [], error: null, probed: false }
-    this.probeSessionId = null
-    this.probeChild = null
-    this.sessionMap = new Map()
-    this.sessions = {
-      get: async (key) => this.sessionMap.get(key),
-      put: async (key, value) => {
-        this.sessionMap.set(key, value)
-        if (this.sessionMap.size > ACP_SESSION_LIMIT) {
-          const oldest = this.sessionMap.keys().next().value
-          if (oldest !== undefined) this.sessionMap.delete(oldest)
-        }
-      },
-    }
+    this.cli = cli
+    this.onPermission = onPermission
+    this.onActivity = onActivity
+    this.catalog = emptyCatalog()
+    this.pool = new Map()
+    this.epoch = 0
+    this.disposed = false
   }
 
   get executable() {
-    if (this.exeOverride) return this.exeOverride
-    try { return findCli() } catch { return undefined }
+    return this.exeOverride || this.cli?.status().executable || findCli()
   }
 
   installed() {
-    if (this.exeOverride) return true
-    try { return cliAvailable() } catch { return false }
+    return Boolean(this.exeOverride || (this.cli ? this.cli.status().installed : cliAvailable()))
   }
 
-  cwdForProbe() {
-    return this.fallbackCwd || process.cwd()
-  }
-
-  getClient() {
-    if (this.client) return this.client
-    this.client = new AcpClient({
-      ...(this.exeOverride ? { exe: this.exeOverride } : {}),
-      ...(this.argsOverride ? { args: this.argsOverride } : {}),
-      requestHandler: async (method, params) => {
-        if (method === 'session/request_permission') {
-          // 与上游默认一致：自动批准 CLI 的写文件 / 命令授权。
-          // 本地 ACP 工具由豆包 CLI 执行，不经过 DSH 自己的工具审批。
-          return { outcome: { outcome: 'selected', optionId: 'allow_once' } }
-        }
-        if (method === 'fs/read_text_file') {
-          const path = String(params?.path ?? '')
-          if (!path) throw new Error('fs/read_text_file 没带 path。')
-          const content = await readFile(path, 'utf8')
-          return { content: sliceLines(content, params?.line, params?.limit) }
-        }
-        if (method === 'fs/write_text_file') {
-          const path = String(params?.path ?? '')
-          if (!path) throw new Error('fs/write_text_file 没带 path。')
-          await mkdir(dirname(path), { recursive: true })
-          await writeFile(path, String(params?.content ?? ''), 'utf8')
-          return null
-        }
-        return undefined
-      },
-    })
-    return this.client
-  }
-
-  /**
-   * 探测 ACP 模型清单。只有装了 CLI 并登录后才会返回模型。
-   * 成功缓存 5 分钟；失败只冷却 30 秒，方便用户登录后很快看到模型。
-   */
   async models({ force = false } = {}) {
-    if (!this.installed()) return []
-    const ttl = this.catalog.error ? ACP_FAIL_TTL : ACP_CATALOG_TTL
-    if (!force && this.catalog.at && Date.now() - this.catalog.at < ttl) {
-      return this.catalog.models
-    }
+    if (this.disposed) return []
+    const epoch = this.epoch
+    let probe
     try {
-      const client = this.getClient()
-      await client.ensureStarted()
-      const readModels = (session) => session?.configOptions?.find((option) => option.id === 'model')?.availableModels
-        ?? session?.models?.availableModels
-        ?? []
-      if (this.probeSessionId && this.probeChild === client.child && this.catalog.models.length) {
-        this.catalog = { ...this.catalog, at: Date.now() }
-        return this.catalog.models
-      }
-      let models = []
-      if (this.probeSessionId) {
-        try {
-          const loaded = await client.loadSession(this.probeSessionId, this.cwdForProbe())
-          models = readModels(loaded)
-          if (models.length) this.probeChild = client.child
-        } catch {
-          this.probeSessionId = null
-        }
-      }
-      if (!models.length) {
-        const session = await client.newSession(this.cwdForProbe())
-        this.probeSessionId = session?.sessionId ?? null
-        this.probeChild = client.child
-        models = readModels(session)
-      }
+      let models
+      if (this.cli) {
+        // CLI owns login and catalog caching. Never create cloud conversations to list models.
+        models = await this.cli.models({ force })
+      } else if (this.exeOverride && this.argsOverride) {
+        // Compatibility for offline ACP fixtures only.
+        probe = new AcpClient({ exe: this.exeOverride, args: this.argsOverride })
+        const session = await probe.newSession(this.fallbackCwd || process.cwd())
+        models = session?.configOptions?.find(option => option.id === 'model')?.availableModels ?? session?.models?.availableModels ?? []
+      } else return []
+      if (epoch !== this.epoch) return []
       this.catalog = { at: Date.now(), models, error: null, probed: true }
       return models
     } catch (error) {
-      // 保留上一次成功读到的模型（如果有），但把这次失败信息暴露给 UI。
-      this.catalog = {
-        at: Date.now(),
-        models: this.catalog.models,
-        error: String(error?.message || error),
-        probed: true,
-      }
-      return this.catalog.models
+      if (epoch !== this.epoch) return []
+      const message = String(error?.message || error)
+      if (error?.code === 'login_required' || error?.code === 'acp_cli_missing' || loginRequired(message)) this.reset()
+      this.catalog = { at: Date.now(), models: [], error: message, probed: true }
+      return []
+    } finally {
+      probe?.stop()
     }
   }
 
-  /** 给 adapter 与设置接口使用的 ACP 当前状态（不启动 CLI）。 */
   status() {
+    const cli = this.cli?.status()
     const installed = this.installed()
-    let executable = ''
-    if (installed) {
-      try { executable = this.executable || '' } catch { /* 路径探测失败不影响状态 */ }
-    }
+    const count = this.catalog.models.length
+    const loggedIn = cli?.loggedIn ?? (count > 0)
+    // Whitelist CLI state: login QR images must not enter the model catalog.
     return {
-      installed,
-      executable,
-      count: this.catalog.models.length,
-      ready: installed && this.catalog.models.length > 0,
-      probed: Boolean(this.catalog.probed),
-      updatedAt: this.catalog.at || null,
-      error: this.catalog.error || null,
-      loginRequired: Boolean(installed && looksLikeLoginRequired(this.catalog.error)),
-      autoApprove: true,
+      installed, executable: installed ? this.executable || '' : '', version: cli?.version, loggedIn,
+      count, ready: installed && loggedIn && count > 0, probed: this.catalog.probed,
+      updatedAt: this.catalog.at || null, error: this.catalog.error,
+      loginRequired: installed && (cli ? !loggedIn : loginRequired(this.catalog.error)),
+      autoApprove: false,
     }
   }
 
-  /** 将上游 ACP 的模型条目转成 DSH 模型目录里的公共形状。 */
   publicModels() {
-    return this.catalog.models.map((item) => {
-      const id = acpModelId(item.modelId)
+    const unique = new Map()
+    const counts = new Map()
+    for (const item of this.catalog.models) {
+      const raw = String(item.modelId ?? '')
+      if (!raw || raw.startsWith('-') || /[\0\r\n]/.test(raw) || unique.has(raw)) continue
+      const base = acpModelId(raw)
+      unique.set(raw, { item, base })
+      counts.set(base, (counts.get(base) || 0) + 1)
+    }
+    return Array.from(unique, ([raw, { item, base }]) => {
+      // Keep legacy aliases unless ambiguous. Double hyphens cannot occur in a slug.
+      const id = counts.get(base) > 1 || base === 'acp-'
+        ? `${base}--${createHash('sha256').update(raw).digest('hex').slice(0, 16)}` : base
       return {
-        id,
-        name: `${item.name || item.modelId} · ACP`,
-        transport: 'acp',
-        acpModelId: String(item.modelId),
-        code: 'doubao-cli',
+        id, name: `${item.name || raw} · ACP`, transport: 'acp', acpModelId: raw, code: 'doubao-cli',
+        levels: [...(item.levels ?? [])], defaultEffort: item.defaultEffort,
+        context: item.contextWindow, contextWindow: item.contextWindow,
       }
-    }).filter((item) => item.id && item.id !== 'acp-')
+    })
   }
 
-  /**
-   * 走 ACP 执行一轮。chatAcp 输出 OpenAI 兼容 SSE（只有文本 / usage / finish），
-   * adapter 复用同一套 SSE→DSH chunk 转换。
-   */
-  async chat({ model, prompt, cwd, sessionKey, signal }) {
-    if (!this.installed()) {
-      const error = new Error('没有找到豆包 CLI。请先安装 @bytedance/doubao-cli，并运行 doubao login。')
-      error.code = 'acp_cli_missing'
+  async permission(entry, params) {
+    const turn = entry.turn
+    if (!turn?.sessionKey || !turn.acpId || params?.sessionId !== turn.acpId || turn.signal.aborted) return denyPermission()
+    const { toolCall, options } = params
+    try { turn.onToolActivity?.(toolCall) } catch { return denyPermission() }
+    if (turn.proposeOnly || !this.onPermission) return denyPermission()
+    if (!toolCall?.toolCallId || !Array.isArray(options)) return denyPermission()
+    const allowed = new Set(options.filter(o => ['allow_once', 'reject_once'].includes(o?.kind) && typeof o.optionId === 'string').map(o => o.optionId))
+    try {
+      const result = await this.onPermission({ sessionKey: turn.sessionKey, toolCall, options, cwd: turn.cwd, signal: turn.signal })
+      if (entry.turn === turn && !turn.signal.aborted && result?.outcome?.outcome === 'selected' && allowed.has(result.outcome.optionId)) return result
+    } catch { /* No affirmative, current user decision: deny. */ }
+    return denyPermission()
+  }
+
+  async chat({ model, rawModelId, effort, prompt, cwd, sessionKey, signal, proposeOnly = false, onToolActivity }) {
+    signal?.throwIfAborted()
+    if (this.disposed || !this.installed()) throw new ProviderError('找不到可用的豆包 CLI。', 503, 'acp_cli_missing')
+    if (this.cli && !this.cli.status().loggedIn) throw new ProviderError('请先登录豆包 CLI。', 401, 'login_required')
+    const selected = this.publicModels().find(item => item.id === model)
+    if (!selected || (rawModelId != null && selected.acpModelId !== String(rawModelId))) {
+      throw new ProviderError('豆包 CLI 模型不存在或已变化，请刷新模型目录。', 404, 'unknown_model')
+    }
+    const raw = selected.acpModelId
+    const level = effort || selected.defaultEffort
+    if (level && (!selected.levels.includes(level) || !/^[a-z]+$/.test(level))) throw new ProviderError('不支持的 CLI 推理档位。', 400, 'invalid_reasoning_effort')
+    if (!sessionKey || !cwd || !isAbsolute(cwd) || !statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new ProviderError('ACP 会话或工作目录不可用。', 400, 'invalid_request')
+    cwd = resolve(cwd)
+    const key = JSON.stringify([sessionKey, cwd, raw, level, Boolean(proposeOnly)])
+    let entry = this.pool.get(key)
+    if (entry?.turn) throw new ProviderError('同一 ACP 会话正在执行，请等待或先停止上一轮。', 409, 'acp_busy')
+    if (!entry) {
+      entry = {}
+      const args = [...(this.argsOverride ?? ['acp', 'serve']), '--model', raw]
+      if (level) args.push('--effort', level)
+      entry.client = new AcpClient({
+        exe: this.executable, args, cwd,
+        requestHandler: (method, params) => method === 'session/request_permission' ? this.permission(entry, params) : undefined,
+      })
+    }
+    this.pool.delete(key)
+    this.pool.set(key, entry)
+    // Keep recent session IDs, but avoid retaining an idle process per past conversation.
+    const idle = [...this.pool].filter(([, other]) => other !== entry && !other.turn)
+    let live = idle.filter(([, other]) => other.client.child).length
+    for (const [id, other] of idle) {
+      if (live < 4 && this.pool.size <= 200) break
+      if (other.client.child) { other.client.stop(); live-- }
+      if (this.pool.size > 200) this.pool.delete(id)
+    }
+    const controller = new AbortController()
+    const turn = { sessionKey, cwd, signal: controller.signal, controller, proposeOnly, onToolActivity }
+    entry.turn = turn
+    const cancel = () => controller.abort()
+    signal?.addEventListener('abort', cancel, { once: true })
+    const finish = () => {
+      if (entry.turn !== turn) return
+      signal?.removeEventListener('abort', cancel)
+      // DSH sends the complete history on each proposal step. Reuse the process, not its transcript.
+      if (proposeOnly) entry.sessionId = null
+      entry.turn = null
+      controller.abort()
+    }
+    try {
+      const response = await chatAcp({
+        client: entry.client, cwd, entry, rawModelId: raw, effort: level,
+        onSession: id => { turn.acpId = id },
+        onToolCall: update => {
+          if (turn.signal.aborted) return
+          onToolActivity?.(update)
+          Promise.resolve(this.onActivity?.({ sessionKey, update })).catch(() => {})
+        },
+        onFinish: finish,
+      }, 'https://www.doubao.com/v1/chat/completions', {
+        method: 'POST', body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }] }), signal: turn.signal,
+      })
+      if (!response.ok) finish()
+      return response
+    } catch (error) {
+      finish()
       throw error
     }
-    const body = JSON.stringify({
-      model,
-      stream: true,
-      messages: [{ role: 'user', content: prompt }],
-    })
-    const headers = { 'content-type': 'application/json' }
-    if (cwd) headers['x-magpie-work-dir'] = encodeURIComponent(cwd)
-    const deps = {
-      client: this.getClient(),
-      sessions: this.sessions,
-      // 按「DSH 会话 + 工作目录 + 模型」隔离 CLI 会的上下文，避免不同对话串线。
-      keyOf: (workDir, modelId) => `${sessionKey || 'shared'}|${workDir}|${modelId}`,
+  }
+
+  reset() {
+    this.epoch++
+    for (const entry of this.pool.values()) {
+      entry.turn?.controller.abort()
+      entry.client.stop()
     }
-    return chatAcp(deps, 'https://www.doubao.com/v1/chat/completions', {
-      method: 'POST',
-      headers,
-      body,
-      signal,
-    })
+    this.pool.clear()
+    this.catalog = emptyCatalog()
   }
 
   dispose() {
-    try { this.client?.stop() } catch { /* 子进程可能已退出 */ }
-    this.client = null
-    this.catalog = { at: 0, models: [], error: null, probed: false }
-    this.probeSessionId = null
-    this.probeChild = null
+    this.disposed = true
+    this.reset()
   }
 }
 

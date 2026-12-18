@@ -35,6 +35,12 @@
   outline-offset: 2px;
 }
 
+.dbw-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin:14px 0; }
+.dbw-stats > div { background:var(--dbw-surface-2); border-radius:10px; padding:12px 15px; min-width:0; }
+.dbw-stats span { font-size:12px; color:var(--dbw-text-2); }
+.dbw-stats strong { display:block; font-size:21px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.dbw-saved { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:12px 0 2px; margin-top:12px; border-top:1px solid var(--dbw-border); overflow-wrap:anywhere; }
+.dbw-usage summary { cursor:pointer; font-weight:550; margin-top:12px; }
 .dbw-header {
   display: flex;
   align-items: flex-start;
@@ -828,6 +834,9 @@
 .dbw-limits-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
 .dbw-limits-head strong { font-size: 12.5px; font-weight: 600; line-height: 1.45; }
 .dbw-limits-head span { color: var(--dbw-text-2); font-size: 11.5px; line-height: 1.55; }
+.dbw-limits-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.dbw-limits-presets .dbw-limit-label { flex-basis: 100%; }
+.dbw-limits-presets .dbw-btn { font-variant-numeric: tabular-nums; }
 .dbw-limits-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .dbw-limit-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .dbw-limit-label { color: var(--dbw-text); font-size: 11.5px; font-weight: 550; line-height: 1.45; }
@@ -1043,6 +1052,25 @@
   overflow-wrap: anywhere;
 }
 .dbw-acp-note svg { flex: none; margin-top: 2px; }
+.dbw-tabs { flex-wrap: wrap; row-gap: 0; }
+.dbw-tab { white-space: nowrap; }
+.dbw-cli-qr { display: grid; justify-items: center; gap: 12px; padding: 18px 0 4px; font-size: 13px; }
+.dbw-cli-qr img { width: min(224px, 100%); height: auto; padding: 10px; background: white; border-radius: 10px; image-rendering: pixelated; }
+.dbw-web > summary { cursor: pointer; font-size: 14px; font-weight: 600; padding: 8px 2px 14px; }
+.dbw-web > summary span { margin-left: 8px; font-size: 12px; color: var(--dbw-text-2); font-weight: 400; }
+.dbw-permission, .dbw-path, .dbw-event { overflow-wrap: anywhere; }
+.dbw-permission article { border-top: 1px solid var(--dbw-border); padding-top: 12px; margin-top: 12px; }
+.dbw-permission pre { font: 12px/1.6 monospace; padding: 10px; white-space: pre-wrap; background: var(--dbw-surface-2); border-radius: 7px; max-height: 28vh; overflow: auto; user-select: text; }
+.dbw-permission small, .dbw-event small, .dbw-event time { color: var(--dbw-text-2); font-size: 12px; }
+.dbw-root.dbw-permission-float { position: fixed; right: 16px; bottom: 16px; width: min(430px, calc(100vw - 32px)); padding: 0; max-height: 85vh; overflow: auto; pointer-events: auto; z-index: 50; }
+.dbw-permission-float .dbw-permission { margin: 0; border-color: var(--dbw-border-2); }
+.dbw-mode { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; cursor: pointer; }
+.dbw-mode input { margin: 5px 0 0; accent-color: var(--dbw-accent); }
+.dbw-mode .dbw-card-sub { display: block; }
+.dbw-events { max-height: 48vh; overflow: auto; }
+.dbw-event { display: flex; align-items: baseline; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--dbw-border); font-size: 13px; }
+.dbw-event time { flex: none; font-variant-numeric: tabular-nums; }
+.dbw-event p { white-space: pre-wrap; color: var(--dbw-text-2); }
 
 @keyframes dbw-spin { to { transform: rotate(360deg); } }
 @keyframes dbw-shimmer { 0% { background-position: 120% 0; } 100% { background-position: -120% 0; } }

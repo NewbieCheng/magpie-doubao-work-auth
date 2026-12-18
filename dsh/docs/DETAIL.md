@@ -24,7 +24,7 @@ npm i -g @bytedance/doubao-cli
 doubao login
 ```
 
-After signing in, click **刷新模型目录** on the local ACP card in Overview or Models; the dozen or so `· ACP` models then appear in the catalog and in DSH's model picker. CLI sign-in is independent of web sign-in and uses the quota of whichever account the CLI is logged into. Following the upstream default, ACP file writes and commands are auto-approved; ACP models accept text only and have no outer tool calling or image input. Use them only in trusted projects.
+Scan the official CLI QR code in settings or verify a terminal login. Select a text-only `· ACP` model and effort. DSH tools (experimental) accept only new proposals. In optional CLI tool mode, full access with no prompts grants CLI requests; restricted sessions use DSH tools. CLI operations that do not request approval are not sandboxed by this plugin. Use trusted projects only.
 
 ### Using it in a conversation
 
@@ -33,8 +33,8 @@ After signing in, return to the conversation and pick a model under the **Doubao
 - Supports chat, reasoning, tool calls and images in user messages.
 - Custom lengths change DSH's context budget and the parameters sent upstream, not the real limits of the Doubao account. Requests may still be rejected if they exceed upstream limits.
 - Login cookies never leave the DSH host process; they are stored encrypted under `~/.dsh/doubao-work/vault` and are not written to browser storage.
-- Daily check-in rewards still need to be claimed in the Doubao desktop app. One active account is managed; signing in again replaces it.
+- Claim check-in rewards in the desktop app. Multiple web accounts are retained; CLI uses one shared sign-in.
 - Images inside tool results are not currently forwarded as native image input. If Doubao asks for human verification or cools down, follow the on-screen message and retry later.
-- For `· ACP` models the local Doubao CLI executes tools itself. The current DSH conversation's project directory is passed as ACP `cwd`, and CLI sessions are isolated per DSH session. The idle timeout defaults to 3 minutes and can be tuned with `DOUBAO_ACP_IDLE_MS`.
+- CLI sessions are isolated per DSH session, directory, model, effort and tool mode. The idle timeout defaults to 3 minutes and can be tuned with `DOUBAO_ACP_IDLE_MS`.
 
 Protocol implementation derived from the open-source [magpie-doubao-work-auth](https://github.com/miaocell/magpie-doubao-work-auth) project (MIT License), adapted into a native DSH provider and settings surface.

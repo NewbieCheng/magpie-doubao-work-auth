@@ -88,7 +88,7 @@ export function prepareRequest(input) {
   // 我们之前每次都套一层 preamble + {"messages":[...]} + suffix，多出来的
   // 几百字符对模型是纯干扰——它会分掉注意力去解析 JSON 结构，而不是回答问题。
   // 需要工具或结构化输出时才包裹，那种场景下才真正需要那些说明。
-  const needsPreamble = toolsEnabled || structured || instructions.length > 0
+  const needsPreamble = toolsEnabled || structured || instructions.length > 0 || Boolean(budget)
   const build = (body) => needsPreamble ? preamble + body + suffix : body
 
   let prompt = build(needsPreamble ? JSON.stringify(payload) : plainText(conversation))
@@ -253,16 +253,17 @@ function buildDelta(preamble, suffix, conversation, instructions, toolsEnabled, 
   const last = conversation[conversation.length - 1]
   if (!last) return ''
 
-  const needsPreamble = toolsEnabled || structured || instructions.length > 0
+  const needsPreamble = toolsEnabled || structured || instructions.length > 0 || Boolean(budget)
   const content = String(last.content ?? '')
+  // A single assistant turn may be followed by parallel results and a reminder.
+  const tail = conversation.slice(conversation.findLastIndex(m => m.role === 'assistant') + 1)
+  const messages = tail.some(m => m.role === 'tool') ? tail : [{ role: last.role, content: last.content }]
 
   let out
   if (!needsPreamble) {
     out = content
   } else {
-    const deltaPayload = {
-      messages: [{ role: last.role, content: last.content }],
-    }
+    const deltaPayload = { messages }
     if (instructions.length) {
       deltaPayload.instructions = instructions.map((item) => ({ role: item.role, content: item.content }))
     }
@@ -272,7 +273,7 @@ function buildDelta(preamble, suffix, conversation, instructions, toolsEnabled, 
   // 单条也可能超限，同样要压
   if (out.length > 240_000) {
     out = preamble + JSON.stringify({
-      messages: [{ role: last.role, content: content.slice(0, 2000) }],
+      messages: messages.map(m => ({ ...m, content: String(m.content ?? '').slice(0, 2000) })),
     }) + suffix
   }
   return out

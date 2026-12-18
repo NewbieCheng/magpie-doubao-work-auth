@@ -6,6 +6,8 @@ import { join } from 'node:path'
 
 const dir = await mkdtemp(join(tmpdir(), 'dsh-doubao-accounts-'))
 process.env.DSH_DOUBAO_DATA_DIR = dir
+process.env.DOUBAO_WORK_VAULT = join(dir, 'vault')
+process.env.DOUBAO_WORK_CACHE = join(dir, 'cache')
 const { AccountManager, normalizeQuotaForUi, cookiesFromCdpResult } = await import('../src/accounts.js')
 
 test.after(async () => { await rm(dir, { recursive: true, force: true }) })
@@ -224,5 +226,68 @@ test('ACP unavailable state is reported when CLI is installed but has no models'
   assert.equal(result.source, 'unavailable')
   assert.deepEqual(result.models, [])
   assert.match(result.warning, /ACP|CLI|登录/i)
+  manager.dispose()
+})
+
+test('saved web accounts survive switching and restart; removal affects only the selected credential', async () => {
+  const manager = new AccountManager({ fetcher: async (_url, init) => {
+    const user_id_str = init.headers.Cookie.includes('test-a') ? '123456' : '456789'
+    return Response.json({ data: { user_id_str, screen_name: `test-${user_id_str}` } })
+  } })
+  // Avoid scheduling a network catalog sync: only the two mocked identity checks matter.
+  manager.getModels = async () => liveResult(manager, new Map())
+  await manager.ensureReady()
+  assert.equal(manager.settings.toolMode, 'dsh')
+  const overrides = structuredClone(manager.settings.modelOverrides)
+  for (const value of ['test-a', 'test-b']) {
+    await manager.completeLogin([{ name: 'sessionid', value, domain: '.doubao.com', path: '/' }])
+  }
+  const status = await manager.getStatus()
+  assert.equal(status.account.uid, '456789')
+  assert.deepEqual(status.accounts.map(a => a.uid).sort(), ['123456', '456789'])
+  assert.ok(status.accounts.every(a => a.maskedUid.includes('*') && a.name && a.savedAt))
+  assert.doesNotMatch(JSON.stringify(status), /test-a|test-b|sessionid|clientInfo|cookieCount/)
+  assert.equal((await manager.switchAccount('123456')).account.uid, '123456')
+  assert.equal((await manager.removeSavedAccount('../123456')).ok, false)
+  manager.dispose()
+  const restored = new AccountManager({ fetcher: async () => { throw new Error('offline only') } })
+  const snapshot = await restored.getStatus()
+  assert.equal(snapshot.accounts.length, 2)
+  assert.equal(snapshot.account.uid, '123456')
+  assert.deepEqual(restored.settings.modelOverrides, overrides)
+  assert.equal((await restored.logout()).account.uid, '456789')
+  assert.equal((await restored.switchAccount('123456')).ok, false)
+  assert.equal((await restored.removeSavedAccount('456789')).account, null)
+  assert.deepEqual((await restored.getStatus()).accounts, [])
+  restored.dispose()
+})
+
+test('switching web account discards stale quota and catalog, leaving the new refresh intact', async () => {
+  const manager = new AccountManager()
+  await manager.ensureReady()
+  await manager.setAccount({ uid: 'old' })
+  manager.accounts.set('next', { uid: 'next' })
+  const oldCatalog = Promise.withResolvers(), newCatalog = Promise.withResolvers(), summary = Promise.withResolvers()
+  const oldStarted = Promise.withResolvers(), quotaStarted = Promise.withResolvers(), newStarted = Promise.withResolvers()
+  manager.getSession = async () => manager.account.uid === 'old' ? {
+    catalogSource: 'live',
+    models() { oldStarted.resolve(); return oldCatalog.promise },
+    json() { quotaStarted.resolve(); return summary.promise },
+  } : { catalogSource: 'live', models() { newStarted.resolve(); return newCatalog.promise } }
+  const stale = manager.getModels(), quota = manager.readQuota()
+  await Promise.all([oldStarted.promise, quotaStarted.promise])
+  await manager.switchAccount('next')
+  const current = manager.getModels()
+  await newStarted.promise
+  const refresh = manager.modelsRefresh
+  oldCatalog.resolve(new Map([['old-model', {}]]))
+  summary.resolve({})
+  assert.equal((await quota).code, 'account_changed')
+  assert.deepEqual((await stale).models, [])
+  assert.equal(manager.modelsRefresh, refresh)
+  newCatalog.resolve(new Map([['next-model', { name: 'next', levels: { high: {} }, defaultEffort: 'high', context: 256000 }]]))
+  assert.equal((await current).models[0].id, 'next-model')
+  assert.equal(manager.modelsCache.models[0].id, 'next-model')
+  await manager.setAccount(null)
   manager.dispose()
 })
