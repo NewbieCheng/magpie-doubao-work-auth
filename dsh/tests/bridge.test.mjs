@@ -146,3 +146,24 @@ test('MCP content normalization never drops text or valid images', () => {
   assert.deepEqual(parts[1], { type: 'image', data: 'abc', mimeType: 'image/jpeg' })
   assert.equal(parts[2].type, 'text')
 })
+
+test('PTC run_code and skill tools remain visible verbatim so DSH owns their nested execution context', async t => {
+  const world = makeWorld()
+  const tools = [
+    { name: 'run_code', description: 'PTC program entry', parameters: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'] } },
+    { name: 'skill', description: 'Load a DSH skill', parameters: { type: 'object', properties: { name: { type: 'string' } } } },
+  ]
+  const a = world.add('session-ptc', undefined, tools)
+  const lease = world.bridge.enter('route-ptc', { sessionKey: 'session-ptc', signal: a.signal, tools })
+  assert.deepEqual(lease.schemas.map(s => s.name), ['run_code', 'skill'])
+  await world.bridge.start()
+  const config = await world.bridge.serverConfig('route-ptc')
+  const client = connect(config[0])
+  t.after(async () => { client.child.kill(); await world.bridge.stop() })
+  const result = await client.request('tools/call', { name: 'run_code', arguments: { code: 'await tools.read({})' } })
+  assert.equal(result.result.isError, false)
+  assert.equal(world.calls[0].name, 'run_code')
+  assert.equal(world.calls[0].parent, undefined)
+  assert.equal(world.calls[0].agent.session.id, 'session-ptc')
+  assert.deepEqual(JSON.parse(world.calls[0].calls[0].arguments), { code: 'await tools.read({})' })
+})
