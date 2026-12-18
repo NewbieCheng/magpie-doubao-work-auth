@@ -104,10 +104,7 @@ export class ToolBridge {
   /** Run an operation under the initiating DSH agent when the host exposes that scope. */
   withInitiator(agent, operation) {
     const agents = this.agentsService
-    if (typeof agents?.withInitiator !== 'function' || typeof agents.currentInitiator !== 'function') return operation()
-    let current
-    try { current = agents.currentInitiator() } catch { return operation() }
-    if (current != null && current !== agent) return operation()
+    if (typeof agents?.withInitiator !== 'function') return operation()
     return agents.withInitiator(agent, operation)
   }
 
