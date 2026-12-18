@@ -4387,6 +4387,10 @@ function normalizeQuotaForUi(raw) {
   }
   return windows;
 }
+function cookiesFromCdpResult(result) {
+  if (Array.isArray(result)) return result;
+  return Array.isArray(result?.cookies) ? result.cookies : [];
+}
 var AccountManager = class {
   constructor({ fetcher, onModelsChanged, onAuthChanged, logger, acp } = {}) {
     this.fetcher = fetcher ?? ((...args) => fetch(...args));
@@ -4607,7 +4611,7 @@ var AccountManager = class {
   async importFromBrowser() {
     await this.ensureReady();
     try {
-      const cookies = await cookiesFromDebugPort("doubao.com");
+      const cookies = cookiesFromCdpResult(await cookiesFromDebugPort("doubao.com"));
       const account = await this.completeLogin(cookies, {
         profile: "browser-import",
         clientInfo: clientInfoFromCookies(cookies)
@@ -4708,7 +4712,7 @@ var AccountManager = class {
       while (Date.now() < deadline) {
         if (attempt.cancelled || this.activeLogin !== attempt || this.disposed) return;
         try {
-          cookies = await cookiesFromDebugPort("doubao.com", browser.port);
+          cookies = cookiesFromCdpResult(await cookiesFromDebugPort("doubao.com", browser.port));
         } catch (error) {
           const message = String(error?.message || error);
           if (/没找到开着调试端口的浏览器|ECONNREFUSED|fetch failed|connect/i.test(message)) {
@@ -5114,7 +5118,7 @@ var AccountManager = class {
     };
     return {
       ok: true,
-      version: "0.3.0",
+      version: "0.3.1",
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
       login: this.getLoginState(),

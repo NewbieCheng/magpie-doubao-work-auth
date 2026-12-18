@@ -16,7 +16,7 @@
 
 </div>
 
-> **DSH 插件分支（`dsh-doubao-work`）**：本仓库在保留上游 `next`（0.6.0-rc.1）全部代码的基础上，在 [`dsh/`](dsh/README.md) 目录提供了一个 DeepSeek Harness 原生插件 **`dsh-doubao-work` v0.3.0**。它把网页额度通路与 `next` 新增的本机 ACP / 官方豆包 CLI 通路（`acp-` 模型，可读写本地文件、执行命令）一起接入 DSH，并提供扫码登录、实时额度、动态模型目录与模型长度自定义。最新可安装包见 [Releases](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases/tag/dsh-v0.3.0)。以下为上游 magpie 的原始说明。
+> **DSH 插件分支（`dsh-doubao-work`）**：本仓库在保留上游 `next`（0.6.0-rc.1）全部代码的基础上，在 [`dsh/`](dsh/README.md) 目录提供了一个 DeepSeek Harness 原生插件 **`dsh-doubao-work` v0.3.1**。它把网页额度通路与 `next` 新增的本机 ACP / 官方豆包 CLI 通路（`acp-` 模型，可读写本地文件、执行命令）一起接入 DSH，并提供扫码登录、实时额度、动态模型目录与模型长度自定义。最新可安装包见 [Releases](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases/tag/dsh-v0.3.1)。以下为上游 magpie 的原始说明。
 
 ---
 

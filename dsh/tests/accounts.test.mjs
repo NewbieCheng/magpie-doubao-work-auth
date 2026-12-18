@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 const dir = await mkdtemp(join(tmpdir(), 'dsh-doubao-accounts-'))
 process.env.DSH_DOUBAO_DATA_DIR = dir
-const { AccountManager, normalizeQuotaForUi } = await import('../src/accounts.js')
+const { AccountManager, normalizeQuotaForUi, cookiesFromCdpResult } = await import('../src/accounts.js')
 
 test.after(async () => { await rm(dir, { recursive: true, force: true }) })
 
@@ -170,6 +170,14 @@ test('normalizeQuotaForUi derives progress and checkin rows', () => {
   assert.equal(windows[2].checkin.note, '请去豆包电脑版签')
   assert.equal(windows[3].kind, 'quota')
   assert.equal(windows[3].used, undefined)
+})
+
+test('cookiesFromCdpResult unwraps the { cookies, port, browser } envelope from the debug port', () => {
+  const cookies = [{ name: 'sessionid', value: 'redacted' }]
+  assert.deepEqual(cookiesFromCdpResult({ cookies, port: 25386, browser: 'Edg/155' }), cookies)
+  assert.deepEqual(cookiesFromCdpResult(cookies), cookies)
+  assert.deepEqual(cookiesFromCdpResult(undefined), [])
+  assert.deepEqual(cookiesFromCdpResult({ cookies: null }), [])
 })
 
 test('ACP models merge into catalog without a web account and keep local transport', async () => {

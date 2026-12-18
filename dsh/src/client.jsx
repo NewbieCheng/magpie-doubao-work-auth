@@ -865,7 +865,7 @@ function AboutTab() {
           </button>
         </div>
       </section>
-      <p className="dbw-version-line">豆包工作插件 v0.3.0 · Provider 路由 <code>doubao-work</code> · 支持网页反代与本机豆包 CLI（ACP）</p>
+      <p className="dbw-version-line">豆包工作插件 v0.3.1 · Provider 路由 <code>doubao-work</code> · 支持网页反代与本机豆包 CLI（ACP）</p>
     </div>
   )
 }

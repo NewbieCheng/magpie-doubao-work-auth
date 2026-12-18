@@ -153,6 +153,16 @@ export function normalizeQuotaForUi(raw) {
   return windows
 }
 
+/**
+ * cookiesFromDebugPort 返回的是 `{ cookies, port, browser }`（上游协议），
+ * 不是裸数组。早期集成里直接把它当数组判断 `.length`，导致明明已经抓到
+ * 登录 Cookie，轮询却永远认为「还没登录」。这里统一取出数组。
+ */
+export function cookiesFromCdpResult(result) {
+  if (Array.isArray(result)) return result
+  return Array.isArray(result?.cookies) ? result.cookies : []
+}
+
 export class AccountManager {
   constructor({ fetcher, onModelsChanged, onAuthChanged, logger, acp } = {}) {
     this.fetcher = fetcher ?? ((...args) => fetch(...args))
@@ -380,7 +390,7 @@ export class AccountManager {
   async importFromBrowser() {
     await this.ensureReady()
     try {
-      const cookies = await cookiesFromDebugPort('doubao.com')
+      const cookies = cookiesFromCdpResult(await cookiesFromDebugPort('doubao.com'))
       const account = await this.completeLogin(cookies, {
         profile: 'browser-import',
         clientInfo: clientInfoFromCookies(cookies),
@@ -483,7 +493,7 @@ export class AccountManager {
       while (Date.now() < deadline) {
         if (attempt.cancelled || this.activeLogin !== attempt || this.disposed) return
         try {
-          cookies = await cookiesFromDebugPort('doubao.com', browser.port)
+          cookies = cookiesFromCdpResult(await cookiesFromDebugPort('doubao.com', browser.port))
         } catch (error) {
           const message = String(error?.message || error)
           // 页面还没有登录时 cookie 还未出现；但调试端口消失说明用户关掉了登录窗口。
@@ -908,7 +918,7 @@ export class AccountManager {
     }
     return {
       ok: true,
-      version: '0.3.0',
+      version: '0.3.1',
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
       login: this.getLoginState(),
