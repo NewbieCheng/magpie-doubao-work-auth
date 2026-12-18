@@ -113,6 +113,35 @@ test('auxiliary model calls keep separate native sessions and do not block the a
   assert.equal(await main.text(), '')
 })
 
+test('dynamic tool-set changes reconnect MCP with the new catalog while preserving the native conversation', async t => {
+  const entered = [], released = []
+  const bridge = {
+    enter: (route, request) => {
+      entered.push({ route, ...request })
+      return { route, schemas: request.tools.map(tool => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters })), inFlight: 0, signal: request.signal }
+    },
+    serverConfig: async route => [{ name: 'dsh_tools', command: process.execPath, args: ['bridge'], env: [{ name: 'ROUTE', value: route }] }],
+    release: route => released.push(route),
+  }
+  const acp = await runtime(t, { bridge })
+  const read = { name: 'read', description: 'Read', parameters: { type: 'object', properties: {} } }
+  const extra = { name: 'team_task_create', description: 'Create team task', parameters: { type: 'object', properties: {} } }
+  const first = JSON.parse(await run(acp, { prompt: 'probe', tools: [read] }))
+  assert.equal(first.loaded, false)
+  const second = JSON.parse(await run(acp, { prompt: 'probe', tools: [read] }))
+  assert.equal(second.pid, first.pid)
+  assert.equal(second.turn, 2)
+  const third = JSON.parse(await run(acp, { prompt: 'probe', tools: [read, extra] }))
+  assert.notEqual(third.pid, second.pid)
+  assert.equal(third.loaded, true)
+  assert.deepEqual(third.mcpServers, ['dsh_tools'])
+  assert.deepEqual(entered.map(entry => entry.tools.length), [1, 1, 2])
+  const fourth = JSON.parse(await run(acp, { prompt: 'probe', tools: [read, extra] }))
+  assert.equal(fourth.pid, third.pid)
+  assert.equal(fourth.turn, 2)
+  assert.equal(released.length, 4)
+})
+
 test('restart only uses session/load when the ACP peer advertised it', async t => {
   for (const load of [true, false]) {
     const acp = await runtime(t, { args: load ? [] : ['--no-load', '1'] })

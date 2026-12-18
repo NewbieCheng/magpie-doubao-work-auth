@@ -161,6 +161,7 @@ export class AcpManager {
         throw new ProviderError('当前 DSH 代理步骤尚未开放给豆包工具桥，已阻止使用未授权工具。', 409, 'bridge_unavailable')
       }
     }
+    const bridgeSignature = lease ? createHash('sha256').update(JSON.stringify(lease.schemas ?? [])).digest('hex') : null
     const clientArgs = this.argsFor(raw, level)
     if (!entry.client) {
       const mcpServers = lease ? await this.bridge.serverConfig(entry.route) : []
@@ -170,11 +171,10 @@ export class AcpManager {
         requestHandler: (method, params) => method === 'session/request_permission' ? this.permission(entry, params) : undefined,
       })
     } else {
-      if (lease && !entry.hasBridge) {
-        // An earlier tool-less step cannot add MCP servers to an already-created ACP session.
+      if (lease && (!entry.hasBridge || entry.bridgeSignature !== bridgeSignature)) {
+        // MCP servers and their tool catalog are fixed when an ACP session connects.
+        // On a changed live tool set, reconnect and let session/load preserve the conversation.
         entry.client.stop()
-        entry.sessionId = null
-        entry.processGeneration = undefined
         entry.selectedRaw = undefined
         entry.selectedLevel = undefined
         entry.systemHash = undefined
@@ -187,6 +187,7 @@ export class AcpManager {
       }
     }
     entry.hasBridge = Boolean(lease)
+    entry.bridgeSignature = bridgeSignature
     this.pool.delete(key)
     this.pool.set(key, entry)
     // Retain recent conversations, but bound idle official CLI processes.

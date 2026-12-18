@@ -1045,7 +1045,7 @@ export class AccountManager {
     }
     return {
       ok: true,
-      version: '0.5.0',
+      version: '0.5.1',
       channels: { ...this.settings.channels },
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),

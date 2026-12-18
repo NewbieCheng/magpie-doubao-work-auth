@@ -1551,7 +1551,7 @@ export function DoubaoWorkSection(props = {}) {
       <div role="tabpanel" id={`${id}-diagnostics`} aria-labelledby={`${id}-diagnostics-tab`} hidden={tab !== 'diagnostics'}>
         {tab === 'diagnostics' ? <>
           <section className="dbw-card">
-            <div className="dbw-card-head"><h3>豆包工作 v0.5.0</h3>
+            <div className="dbw-card-head"><h3>豆包工作 v0.5.1</h3>
               <button type="button" className="dbw-btn dbw-btn--small" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>GitHub <ExternalIcon size={13} /></button>
             </div>
             <p>官方 CLI：{cli?.version || (cli?.installed ? '已安装' : '未检测到')} · {cli?.loggedIn ? '已登录' : '未确认登录'}</p>

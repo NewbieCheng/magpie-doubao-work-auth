@@ -5232,7 +5232,7 @@ var AccountManager = class {
     };
     return {
       ok: true,
-      version: "0.5.0",
+      version: "0.5.1",
       channels: { ...this.settings.channels },
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
@@ -5355,7 +5355,7 @@ var AcpClient = class {
     try {
       const info = await this.request("initialize", {
         protocolVersion: 1,
-        clientInfo: { name: "dsh-doubao-work", version: "0.5.0" },
+        clientInfo: { name: "dsh-doubao-work", version: "0.5.1" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
       }, START_TIMEOUT_MS);
       if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError("CLI \u63E1\u624B\u5931\u8D25\u6216\u534F\u8BAE\u7248\u672C\u4E0D\u517C\u5BB9\u3002", 502, "acp_protocol_error");
@@ -6220,6 +6220,7 @@ var AcpManager = class {
         throw new ProviderError("\u5F53\u524D DSH \u4EE3\u7406\u6B65\u9AA4\u5C1A\u672A\u5F00\u653E\u7ED9\u8C46\u5305\u5DE5\u5177\u6865\uFF0C\u5DF2\u963B\u6B62\u4F7F\u7528\u672A\u6388\u6743\u5DE5\u5177\u3002", 409, "bridge_unavailable");
       }
     }
+    const bridgeSignature = lease ? createHash6("sha256").update(JSON.stringify(lease.schemas ?? [])).digest("hex") : null;
     const clientArgs = this.argsFor(raw, level);
     if (!entry.client) {
       const mcpServers = lease ? await this.bridge.serverConfig(entry.route) : [];
@@ -6231,10 +6232,8 @@ var AcpManager = class {
         requestHandler: (method, params) => method === "session/request_permission" ? this.permission(entry, params) : void 0
       });
     } else {
-      if (lease && !entry.hasBridge) {
+      if (lease && (!entry.hasBridge || entry.bridgeSignature !== bridgeSignature)) {
         entry.client.stop();
-        entry.sessionId = null;
-        entry.processGeneration = void 0;
         entry.selectedRaw = void 0;
         entry.selectedLevel = void 0;
         entry.systemHash = void 0;
@@ -6247,6 +6246,7 @@ var AcpManager = class {
       }
     }
     entry.hasBridge = Boolean(lease);
+    entry.bridgeSignature = bridgeSignature;
     this.pool.delete(key);
     this.pool.set(key, entry);
     const idle = [...this.pool].filter(([, other]) => other !== entry && !other.turn);

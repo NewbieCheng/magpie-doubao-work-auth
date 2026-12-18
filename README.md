@@ -16,7 +16,7 @@
 
 </div>
 
-> **DeepSeek Harness 插件 · v0.5.0**　[安装包与发布说明](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases/tag/dsh-v0.5.0) · [使用指南](dsh/README.md)
+> **DeepSeek Harness 插件 · v0.5.1**　[安装包与发布说明](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases/tag/dsh-v0.5.1) · [使用指南](dsh/README.md)
 >
 > **新版**：原生 ACP 会话 + 按当前 DSH 代理步骤绑定的反向 MCP 工具桥。移除脆弱的 JSON 提示词提案；DSH 工具、团队与子代理工具回调正式执行器，辅助调用独立隔离。
 >
