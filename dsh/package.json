@@ -1,6 +1,6 @@
 {
   "name": "dsh-doubao-work",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Use Doubao Work subscription models in DeepSeek Harness with QR/browser sign-in, live quota, a dynamic model catalog, and local ACP models through the official Doubao CLI.",
   "type": "module",
   "main": "./dist/index.js",

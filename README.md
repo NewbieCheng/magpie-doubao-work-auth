@@ -16,7 +16,7 @@
 
 </div>
 
-> **DeepSeek Harness 插件 · v0.4.0**　[安装包与发布说明](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases/tag/dsh-v0.4.0) · [使用指南](dsh/README.md)
+> **DeepSeek Harness 插件 · v0.4.1**　[安装包与发布说明](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases/tag/dsh-v0.4.1) · [使用指南](dsh/README.md)
 >
 > 本分支保留上游 `next`（0.6.0-rc.1），并在 `dsh/` 提供豆包工作插件。新版优先接入官方 CLI，支持扫码登录、模型与推理档位选择、网页多账号切换、订阅额度和本地用量统计。DSH 工具提案为实验功能。
 >

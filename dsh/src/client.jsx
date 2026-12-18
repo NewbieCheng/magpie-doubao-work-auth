@@ -56,6 +56,7 @@ async function api(path, { method = 'GET', body, signal } = {}) {
   } catch {
     throw new Error(`接口返回了无法识别的内容（HTTP ${response.status}）。`)
   }
+  if (response.status === 404 && path.startsWith('/cli')) throw new Error('当前 DSH 主进程未加载 CLI 登录接口。请从系统托盘完全退出 DSH，再重新打开。')
   if (!response.ok) throw new Error(data?.error || `请求失败（HTTP ${response.status}）。`)
   return data
 }
@@ -275,14 +276,17 @@ function LoginWaiting({ login, busy, onCancel }) {
   )
 }
 
-function CliCard({ cli, busy, run, count, openModels }) {
+function CliCard({ cli, busy, run, count, openModels, error }) {
   const [confirm, setConfirm] = useState(false)
   const waiting = cli?.loginState === 'waiting'
   const loggedIn = cli?.loggedIn
-  const badge = !cli ? '正在检测' : !cli.installed ? '未安装' : waiting ? '等待扫码' : loggedIn ? '已登录' : cli.loginState === 'error' ? '验证失败' : cli.loginState === 'unknown' ? '待验证' : '未登录'
+  const badge = error ? '连接异常' : !cli ? '正在检测' : !cli.installed ? '未安装' : waiting ? '等待扫码' : cli.loginState === 'verifying' ? '正在验证' : loggedIn ? '已登录' : cli.loginState === 'error' ? '验证失败' : cli.loginState === 'unknown' ? '待验证' : '未登录'
   const qr = waiting && cli.qrDataUrl?.startsWith('data:image/png;base64,') ? cli.qrDataUrl : null
+  const verifying = cli?.loginState === 'verifying'
+  const scanning = waiting || verifying || busy === 'login'
   return (
-    <section className="dbw-card dbw-acp-card" data-state={loggedIn ? 'ready' : 'idle'}>
+    <section className="dbw-card dbw-acp-card dbw-cli-layout" data-state={loggedIn ? 'ready' : 'idle'}>
+      <div className="dbw-cli-main">
       <div className="dbw-acp-head">
         <div className="dbw-acp-icon" aria-hidden="true"><TerminalIcon size={18} /></div>
         <div className="dbw-acp-title">
@@ -290,30 +294,29 @@ function CliCard({ cli, busy, run, count, openModels }) {
             <h3>官方豆包 CLI{cli?.version ? ` · ${cli.version}` : ''}</h3>
             <span role="status" className={`dbw-badge dbw-badge--${loggedIn ? 'success' : 'muted'}`}>{badge}</span>
           </div>
-          <p>{loggedIn ? '选择带有「本机 CLI」标记的模型即可使用。CLI 与网页版独立登录，不自动切换。' : '用豆包 App 扫码，登录后自动读取 CLI 模型。无需浏览器或 Cookie。'}</p>
+          <p>{loggedIn ? '选择带有「本机 CLI」标记的模型即可使用。CLI 与网页版独立登录，不自动切换。' : '用豆包 App 扫码并确认，登录后自动同步模型，无需打开终端。'}</p>
         </div>
         {loggedIn ? <button type="button" className="dbw-btn dbw-btn--small" onClick={openModels}>{count} 个 CLI 模型 <ArrowRightIcon /></button> : null}
       </div>
       {cli && !cli.installed ? <div className="dbw-acp-commands"><span>在终端安装后重新检测：</span><code>npm i -g @bytedance/doubao-cli</code></div> : null}
-      {cli?.error ? <p className="dbw-acp-error" role="alert">{cli.error}</p> : null}
-      {waiting ? <div className="dbw-cli-qr">
-        {qr ? <img src={qr} alt="官方豆包 CLI 登录二维码" draggable={false} /> : <Spinner size={24} />}
-        <p>{qr ? '请用豆包 App 扫码并确认，勿分享此二维码。' : '正在获取官方二维码…'}</p>
-        <button type="button" className="dbw-btn dbw-btn--small" disabled={!!busy} onClick={() => run('cancel')}>取消登录</button>
-      </div> : loggedIn && confirm ? <div className="dbw-hero-actions" role="group" aria-label="确认退出 CLI">
+      {error || cli?.error ? <p className="dbw-acp-error" role="alert">{error || cli.error}</p> : null}
+      {scanning ? null : loggedIn && confirm ? <div className="dbw-hero-actions" role="group" aria-label="确认退出 CLI">
         <span>退出会停止当前 CLI 账号的任务，不影响网页版。</span>
         <button type="button" className="dbw-btn dbw-btn--small" disabled={!!busy} onClick={() => setConfirm(false)}>取消</button>
         <button type="button" className="dbw-btn dbw-btn--small dbw-btn--danger" disabled={!!busy} onClick={() => { setConfirm(false); run('logout') }}>确认退出 CLI</button>
       </div> : <div className="dbw-hero-actions">
-        {cli?.installed && !loggedIn ? <button type="button" className="dbw-btn dbw-btn--primary" disabled={!!busy} onClick={() => run('login')}>
-          {busy === 'login' ? <Spinner /> : <QrIcon />}扫码登录 CLI
-        </button> : null}
-        <button type="button" className="dbw-btn dbw-btn--small" disabled={!!busy} onClick={() => run('refresh')}>
+        {loggedIn || cli?.installed === false ? <button type="button" className="dbw-btn dbw-btn--small" disabled={!!busy} onClick={() => run('refresh')}>
           <RefreshIcon className={busy === 'refresh' ? 'dbw-spin' : undefined} />{cli?.installed ? '验证登录' : '重新检测'}
-        </button>
+        </button> : null}
         {loggedIn ? <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" disabled={!!busy} onClick={() => setConfirm(true)}>退出 CLI</button> : null}
       </div>}
-      <p className="dbw-acp-note"><ShieldIcon size={13} />官方 CLI 共用一个登录账号。{cli?.toolMode === 'dsh' ? '工具交给 DSH 处理（实验）。' : 'CLI 工具跟随当前会话权限，完全访问会自动放行。'}</p>
+      {loggedIn && <p className="dbw-acp-note"><ShieldIcon size={13} />官方 CLI 共用一个登录账号。{cli?.toolMode === 'dsh' ? '工具交给 DSH 处理（实验）。' : 'CLI 工具跟随当前会话权限，完全访问会自动放行。'}</p>}
+      </div>
+      {scanning ? <aside className="dbw-cli-qr" aria-live="polite">
+        <div className="dbw-qr-frame">{qr ? <img src={qr} alt="官方豆包 CLI 登录二维码" draggable={false} /> : <Spinner size={24} />}</div>
+        <strong>{verifying ? '正在确认登录…' : qr ? '请用豆包 App 扫码确认' : '正在获取官方二维码…'}</strong>
+        {!verifying && <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" disabled={!!busy} onClick={() => run('cancel')}>取消登录</button>}
+      </aside> : error ? <button type="button" className="dbw-btn" onClick={() => run()} disabled={!!busy}>重新连接</button> : cli?.installed && !loggedIn ? <button type="button" className="dbw-btn dbw-btn--primary" disabled={!!busy} onClick={() => run('login')}><QrIcon />扫码登录 CLI</button> : null}
     </section>
   )
 }
@@ -1097,8 +1100,7 @@ export function DoubaoWorkSection(props = {}) {
       }
     } catch (err) {
       if (current === cliRequest.current && mountedRef.current) {
-        if (action) setActionError(errorText(err))
-        else setCliError(errorText(err))
+        setCliError(errorText(err))
       }
     } finally {
       if (current === cliRequest.current) {
@@ -1129,10 +1131,10 @@ export function DoubaoWorkSection(props = {}) {
   useEffect(() => {
     if (isSummary) return
     const poll = () => { if (!document.hidden) void runCli() }
-    const waiting = cli?.loginState === 'waiting'
+    const waiting = cli?.loginState === 'waiting' || cli?.loginState === 'verifying'
     if (tab === 'tools' || tab === 'diagnostics') poll()
     const timer = waiting || cli?.loginState === 'unknown' || tab === 'tools' || tab === 'diagnostics'
-      ? window.setInterval(poll, waiting ? 1200 : 3500) : null
+      ? window.setInterval(poll, waiting ? 800 : 3500) : null
     document.addEventListener('visibilitychange', poll)
     return () => {
       if (timer !== null) window.clearInterval(timer)
@@ -1435,10 +1437,9 @@ export function DoubaoWorkSection(props = {}) {
       </div>
 
       <NoticeStack error={actionError} notice={notice} onDismissError={() => setActionError('')} onDismissNotice={() => setNotice('')} />
-      {cliError ? <div className="dbw-alert dbw-alert--error" role="alert"><p>{cliError}</p><button type="button" className="dbw-link-btn" onClick={() => runCli()}>重试</button></div> : null}
 
       <div role="tabpanel" id={`${id}-overview`} aria-labelledby={`${id}-overview-tab`} hidden={tab !== 'overview'}>
-        <CliCard cli={cli} busy={cliBusy} run={runCli} count={models?.filter(m => m.transport === 'acp').length ?? 0} openModels={() => selectTab('models')} />
+        <CliCard cli={cli} error={cliError} busy={cliBusy} run={runCli} count={models?.filter(m => m.transport === 'acp').length ?? 0} openModels={() => selectTab('models')} />
         {linked && <QuotaCard linked quota={quota} loading={quotaLoading} error={quotaError} onRefresh={loadQuota} />}
         {cli?.loggedIn || loggedIn ? <UsageCard cli={cli} linked={linked} busy={!!cliBusy} refresh={() => { void runCli(); if (loggedIn) void loadQuota() }} /> : null}
         {cli?.loggedIn || loggedIn ? <QuickStartCard models={models} modelsMeta={modelsMeta} modelsLoading={modelsLoading}
@@ -1487,7 +1488,7 @@ export function DoubaoWorkSection(props = {}) {
       <div role="tabpanel" id={`${id}-diagnostics`} aria-labelledby={`${id}-diagnostics-tab`} hidden={tab !== 'diagnostics'}>
         {tab === 'diagnostics' ? <>
           <section className="dbw-card">
-            <div className="dbw-card-head"><h3>豆包工作 v0.4.0</h3>
+            <div className="dbw-card-head"><h3>豆包工作 v0.4.1</h3>
               <button type="button" className="dbw-btn dbw-btn--small" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>GitHub <ExternalIcon size={13} /></button>
             </div>
             <p>官方 CLI：{cli?.version || (cli?.installed ? '已安装' : '未检测到')} · {cli?.loggedIn ? '已登录' : '未确认登录'}</p>

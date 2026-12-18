@@ -5179,7 +5179,7 @@ var AccountManager = class {
     };
     return {
       ok: true,
-      version: "0.4.0",
+      version: "0.4.1",
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
       accounts: this.publicAccounts(),
@@ -5301,7 +5301,7 @@ var AcpClient = class {
     try {
       const info = await this.request("initialize", {
         protocolVersion: 1,
-        clientInfo: { name: "dsh-doubao-work", version: "0.4.0" },
+        clientInfo: { name: "dsh-doubao-work", version: "0.4.1" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
       }, START_TIMEOUT_MS);
       if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError("ACP \u63E1\u624B\u5931\u8D25\u6216\u534F\u8BAE\u7248\u672C\u4E0D\u517C\u5BB9\u3002", 502, "acp_protocol_error");
@@ -5970,9 +5970,16 @@ function parseModels2(stdout) {
   if (data.result.models.length && !models.size) throw cliError("\u8C46\u5305 CLI \u6A21\u578B ID \u683C\u5F0F\u5F02\u5E38\u3002");
   return [...models.values()];
 }
-async function readQr(dir) {
-  const entry = (await readdir4(dir, { withFileTypes: true })).find((e) => e.isFile() && /\.png$/i.test(e.name));
-  if (!entry) return;
+async function readQr(dir, depth = 0) {
+  const entries = await readdir4(dir, { withFileTypes: true });
+  const entry = entries.find((e) => e.isFile() && /\.png$/i.test(e.name));
+  if (!entry) {
+    if (depth < 2) for (const nested of entries.filter((e) => e.isDirectory() && !e.isSymbolicLink()).slice(0, 8)) {
+      const qr = await readQr(join9(dir, nested.name), depth + 1);
+      if (qr) return qr;
+    }
+    return;
+  }
   const file = await open(join9(dir, entry.name), "r");
   try {
     const info = await file.stat();
@@ -6117,7 +6124,10 @@ var DoubaoCli = class {
     if (this.login !== login) return;
     this.login = void 0;
     if (failure) this._update("error", failure);
-    else await this.refresh({ verify: true });
+    else {
+      this._update("verifying");
+      await this.refresh({ verify: true });
+    }
   }
   async cancelLogin() {
     const login = this.login;

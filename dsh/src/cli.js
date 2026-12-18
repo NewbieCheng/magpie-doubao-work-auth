@@ -40,9 +40,16 @@ function parseModels(stdout) {
 
 // Only accept regular files generated inside this login's private temp directory.
 // Do not follow paths printed by the process, or forward stdout/stderr to the UI.
-async function readQr(dir) {
-  const entry = (await readdir(dir, { withFileTypes: true })).find(e => e.isFile() && /\.png$/i.test(e.name))
-  if (!entry) return
+async function readQr(dir, depth = 0) {
+  const entries = await readdir(dir, { withFileTypes: true })
+  const entry = entries.find(e => e.isFile() && /\.png$/i.test(e.name))
+  if (!entry) {
+    if (depth < 2) for (const nested of entries.filter(e => e.isDirectory() && !e.isSymbolicLink()).slice(0, 8)) {
+      const qr = await readQr(join(dir, nested.name), depth + 1)
+      if (qr) return qr
+    }
+    return
+  }
   const file = await open(join(dir, entry.name), 'r')
   try {
     const info = await file.stat()
@@ -175,7 +182,10 @@ export class DoubaoCli {
     if (this.login !== login) return
     this.login = undefined
     if (failure) this._update('error', failure)
-    else await this.refresh({ verify: true })
+    else {
+      this._update('verifying')
+      await this.refresh({ verify: true })
+    }
   }
 
   async cancelLogin() {
