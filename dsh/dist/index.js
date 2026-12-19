@@ -5236,7 +5236,7 @@ var AccountManager = class {
     };
     return {
       ok: true,
-      version: "1.0.1",
+      version: "1.0.2",
       channels: { ...this.settings.channels },
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
@@ -5359,7 +5359,7 @@ var AcpClient = class {
     try {
       const info = await this.request("initialize", {
         protocolVersion: 1,
-        clientInfo: { name: "dsh-doubao-work", version: "1.0.1" },
+        clientInfo: { name: "dsh-doubao-work", version: "1.0.2" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
       }, START_TIMEOUT_MS);
       if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError("CLI \u63E1\u624B\u5931\u8D25\u6216\u534F\u8BAE\u7248\u672C\u4E0D\u517C\u5BB9\u3002", 502, "acp_protocol_error");

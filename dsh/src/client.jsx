@@ -314,7 +314,7 @@ function LoginWaiting({ login, busy, onCancel }) {
   )
 }
 
-function CliCard({ cli, busy, run, count, openModels, error }) {
+function CliCard({ cli, busy, run, error }) {
   const [confirm, setConfirm] = useState(false)
   const waiting = cli?.loginState === 'waiting'
   const loggedIn = cli?.loggedIn
@@ -325,29 +325,40 @@ function CliCard({ cli, busy, run, count, openModels, error }) {
   return (
     <section className="dbw-card dbw-acp-card dbw-cli-layout" data-state={loggedIn ? 'ready' : 'idle'}>
       <div className="dbw-cli-main">
-      <div className="dbw-acp-head">
-        <div className="dbw-acp-icon" aria-hidden="true"><TerminalIcon size={18} /></div>
-        <div className="dbw-acp-title">
-          <div className="dbw-acp-title-row">
-            <h3>官方豆包 CLI{cli?.version ? ` · ${cli.version}` : ''}</h3>
-            <span role="status" className={`dbw-badge dbw-badge--${loggedIn ? 'success' : 'muted'}`}>{badge}</span>
+      <div className="dbw-cli-top">
+        <div className="dbw-acp-head">
+          <div className="dbw-acp-icon" aria-hidden="true"><TerminalIcon size={18} /></div>
+          <div className="dbw-acp-title">
+            <div className="dbw-acp-title-row">
+              <h3>官方豆包 CLI{cli?.version ? ` · ${cli.version}` : ''}</h3>
+              <span role="status" className={`dbw-badge dbw-badge--${loggedIn ? 'success' : 'muted'}`}>{badge}</span>
+            </div>
+            <p>{loggedIn ? '选择「本机 CLI」模型即可使用；与网页版独立登录。' : '用豆包 App 扫码并确认，登录后自动同步模型。'}</p>
           </div>
-          <p>{loggedIn ? '选择「本机 CLI」模型即可使用；与网页版独立登录。' : '用豆包 App 扫码并确认，登录后自动同步模型。'}</p>
         </div>
+        {!scanning && (loggedIn || cli?.installed === false) ? loggedIn && confirm ? (
+          <div className="dbw-cli-side-actions dbw-cli-side-actions--confirm" role="group" aria-label="确认退出 CLI">
+            <span>退出会停止当前 CLI 任务，不影响网页版。</span>
+            <button type="button" className="dbw-btn dbw-btn--small dbw-btn--danger" disabled={!!busy} onClick={() => { setConfirm(false); run('logout') }}><LogOutIcon />确认退出 CLI</button>
+            <button type="button" className="dbw-btn dbw-btn--small" disabled={!!busy} onClick={() => setConfirm(false)}>取消</button>
+          </div>
+        ) : (
+          <div className="dbw-cli-side-actions" role="group" aria-label="CLI 登录操作">
+            {loggedIn ? (
+              <button type="button" className="dbw-btn dbw-btn--small" disabled={!!busy} onClick={() => run('refresh')}>
+                {busy === 'refresh' ? <Spinner size={14} /> : <VerifyIcon />}验证登录
+              </button>
+            ) : (
+              <button type="button" className="dbw-btn dbw-btn--small" disabled={!!busy} onClick={() => run('refresh')}>
+                {busy === 'refresh' ? <Spinner size={14} /> : <RefreshIcon />}重新检测
+              </button>
+            )}
+            {loggedIn ? <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" disabled={!!busy} onClick={() => setConfirm(true)}><LogOutIcon />退出 CLI</button> : null}
+          </div>
+        ) : null}
       </div>
       {cli && !cli.installed ? <div className="dbw-acp-commands"><span>在终端安装后重新检测：</span><code>npm i -g @bytedance/doubao-cli</code></div> : null}
       {error || cli?.error ? <p className="dbw-acp-error" role="alert">{error || cli.error}</p> : null}
-      {scanning ? null : loggedIn && confirm ? <div className="dbw-hero-actions" role="group" aria-label="确认退出 CLI">
-        <span>退出会停止当前 CLI 账号的任务，不影响网页版。</span>
-        <button type="button" className="dbw-btn dbw-btn--small" disabled={!!busy} onClick={() => setConfirm(false)}>取消</button>
-        <button type="button" className="dbw-btn dbw-btn--small dbw-btn--danger" disabled={!!busy} onClick={() => { setConfirm(false); run('logout') }}><LogOutIcon />确认退出 CLI</button>
-      </div> : <div className="dbw-cli-actions">
-        {loggedIn ? <button type="button" className="dbw-btn dbw-btn--small dbw-btn--model-count" onClick={openModels}><ModelsIcon />{count} 个 CLI 模型<ArrowRightIcon size={13} /></button> : null}
-        {loggedIn || cli?.installed === false ? <button type="button" className="dbw-btn dbw-btn--small" disabled={!!busy} onClick={() => run('refresh')}>
-          {busy === 'refresh' ? <Spinner size={14} /> : cli?.installed ? <VerifyIcon /> : <RefreshIcon />}{cli?.installed ? '验证登录' : '重新检测'}
-        </button> : null}
-        {loggedIn ? <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" disabled={!!busy} onClick={() => setConfirm(true)}><LogOutIcon />退出 CLI</button> : null}
-      </div>}
       {loggedIn && <p className="dbw-acp-note"><ShieldIcon size={13} />DSH 系统提示覆盖 CLI 默认提示；原生只读搜索由 CLI 执行，需审批操作仍拒绝，DSH 工具经反向 MCP 桥执行。</p>}
       </div>
       {scanning ? <aside className="dbw-cli-qr" aria-live="polite">
@@ -1694,7 +1705,7 @@ export function DoubaoWorkSection(props = {}) {
               </div>
             ) : shownOverviewChannel === 'cli' ? (
               <div key="cli" id="dbw-entry-cli" className="dbw-entry-page" role="tabpanel" aria-label="豆包 CLI 入口">
-                <CliCard cli={cli} error={cliError} busy={cliBusy} run={runCli} count={models?.filter(m => m.transport === 'acp' && !m.hidden).length ?? 0} openModels={() => selectTab('models')} />
+                <CliCard cli={cli} error={cliError} busy={cliBusy} run={runCli} />
                 {cli?.loggedIn ? <QuickStartCard channel="cli" models={models ? models.filter(m => m.transport === 'acp') : null} modelsMeta={modelsMeta} modelsLoading={modelsLoading}
                   onRefreshModels={() => loadModels(true)} onOpenModels={() => selectTab('models')} /> : null}
               </div>
@@ -1743,7 +1754,7 @@ export function DoubaoWorkSection(props = {}) {
         {tab === 'diagnostics' ? <>
           <section className="dbw-card dbw-settings-card dbw-diag-card">
             <div className="dbw-card-head">
-            <div><h3>运行状态</h3><p className="dbw-card-sub">豆包工作 v1.0.1 · 官方 CLI 与网页版独立连接。</p></div>
+            <div><h3>运行状态</h3><p className="dbw-card-sub">豆包工作 v1.0.2 · 官方 CLI 与网页版独立连接。</p></div>
               <div className="dbw-card-actions">
                 <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>GitHub <ExternalIcon size={13} /></button>
               </div>

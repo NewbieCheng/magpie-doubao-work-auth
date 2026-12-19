@@ -1758,3 +1758,15 @@
 @media (max-width: 430px) {
   .dbw-detail-adjust { width: 100%; justify-content: center; }
 }
+
+/* v1.0.2: CLI connection actions live in a vertical column at the card's upper right. */
+.dbw-cli-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
+.dbw-cli-top > .dbw-acp-head { flex: 1 1 auto; min-width: 0; align-items: flex-start; }
+.dbw-cli-side-actions { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 112px; }
+.dbw-cli-side-actions .dbw-btn { width: 100%; justify-content: center; min-height: 29px; padding: 0 8px; border-radius: 8px; font-size: 12px; gap: 5px; }
+.dbw-cli-side-actions--confirm { width: 124px; gap: 5px; }
+.dbw-cli-side-actions--confirm > span { color: var(--dbw-warn); font-size: 10px; line-height: 1.45; text-align: right; }
+@media (max-width: 430px) {
+  .dbw-cli-top { gap: 8px; }
+  .dbw-cli-side-actions { width: 106px; }
+}
