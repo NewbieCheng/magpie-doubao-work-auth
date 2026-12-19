@@ -94,6 +94,9 @@ export class AcpClient {
     this.stopping = false
     this.initialized = false
     this.agentInfo = null
+    // Sessions already open in this CLI process. The real CLI rejects a second
+    // session/load for them with -32901 The session is busy; keep them directly usable.
+    this.openSessions = new Set()
   }
 
   /** 起进程并握手。并发调用共用同一次启动。 */
@@ -140,6 +143,7 @@ export class AcpClient {
       if (this.child !== child) return
       this.child = null
       this.initialized = false
+      this.openSessions.clear()
       this.#rejectPending(
         `豆包 CLI 进程退出了（${reason}）`,
         'acp_exit',
@@ -153,7 +157,7 @@ export class AcpClient {
     try {
       const info = await this.request('initialize', {
         protocolVersion: 1,
-        clientInfo: { name: 'dsh-doubao-work', version: '1.0.3' },
+        clientInfo: { name: 'dsh-doubao-work', version: '1.1.0' },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       }, START_TIMEOUT_MS)
 
@@ -308,23 +312,31 @@ export class AcpClient {
   /** 建新会话。cwd 必须是已存在的目录，否则 CLI 会拒。 */
   async newSession(cwd = this.cwd, options = {}) {
     await this.ensureStarted()
-    return this.request('session/new', {
+    const created = await this.request('session/new', {
       cwd: cwd || process.cwd(),
       mcpServers: options.mcpServers ?? [],
       ...(options.systemPrompt !== undefined ? { systemPrompt: options.systemPrompt } : {}),
     })
+    if (created?.sessionId) this.openSessions.add(created.sessionId)
+    return created
   }
 
   /** 复活一个已有会话。跨进程可用（实测过）。 */
   async loadSession(sessionId, cwd = this.cwd, options = {}) {
     await this.ensureStarted()
     if (!this.capabilities?.loadSession) throw new ProviderError('CLI 不支持恢复会话。', 400, 'acp_load_unsupported')
-    return this.request('session/load', {
+    if (this.openSessions.has(sessionId)) {
+      this.touch()
+      return { sessionId, alreadyOpen: true }
+    }
+    const result = await this.request('session/load', {
       sessionId,
       cwd: cwd || process.cwd(),
       mcpServers: options.mcpServers ?? [],
       ...(options.systemPrompt !== undefined ? { systemPrompt: options.systemPrompt } : {}),
     })
+    this.openSessions.add(sessionId)
+    return result
   }
 
   /** 发一条消息。内容通过 onUpdate 流式回来，这里只等最终 stopReason。 */
@@ -362,6 +374,7 @@ export class AcpClient {
   /** 收掉子进程。之后再用会重新起。 */
   stop() {
     if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null }
+    this.openSessions.clear()
     if (!this.child) {
       // child 已经没了但 pending 还在（比如进程被外部杀掉、exit 事件还没来），
       // 这里补一刀，免得调用方一直等到超时。

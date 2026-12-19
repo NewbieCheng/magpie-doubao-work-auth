@@ -22,7 +22,6 @@ SOFTWARE.
 
 ---
 
-上面这段 MIT 条款只覆盖代码。项目图标（assets/icon.svg、package.json 的
+上面这段 MIT 条款只覆盖代码。项目图标（assets/icon.png、package.json 的
 magpie.icon、registry-entry.json 的 icon）与插件显示名、简介不属于本许可的授权
 范围，基于本项目开发时请替换为你自己的。详见 NOTICE.md。
-

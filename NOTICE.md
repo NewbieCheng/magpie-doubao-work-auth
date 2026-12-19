@@ -16,7 +16,7 @@
 
 | 内容 | 位置 |
 | --- | --- |
-| 图标 SVG 源文件 | `assets/icon.svg` |
+| 图标 PNG 源文件 | `assets/icon.png` |
 | 图标（package.json） | `package.json` → `magpie.icon` |
 | 图标（市场条目） | `registry-entry.json` → `icon` |
 | 插件显示名 | `registry-entry.json` → `name`、`package.json` → `magpie.name` |

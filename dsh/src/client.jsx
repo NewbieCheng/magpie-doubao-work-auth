@@ -1779,7 +1779,7 @@ export function DoubaoWorkSection(props = {}) {
         {tab === 'diagnostics' ? <>
           <section className="dbw-card dbw-settings-card dbw-diag-card">
             <div className="dbw-card-head">
-            <div><h3>运行状态</h3><p className="dbw-card-sub">豆包工作 v1.0.3 · 官方 CLI 与网页版独立连接。</p></div>
+            <div><h3>运行状态</h3><p className="dbw-card-sub">豆包工作 v1.1.0 · 官方 CLI 与网页版独立连接。</p></div>
               <div className="dbw-card-actions">
                 <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>GitHub <ExternalIcon size={13} /></button>
               </div>

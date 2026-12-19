@@ -2,7 +2,7 @@
 
 用豆包工作（Doubao Work）的订阅额度在 DeepSeek Harness 中直接调用豆包、DeepSeek、Kimi、GLM 等模型，无需 API Key，也不需要安装中间网关。
 
-插件基于 [`miaocell/magpie-doubao-work-auth`](https://github.com/miaocell/magpie-doubao-work-auth) 的协议实现（已合入 `next` 分支的 ACP 本地 CLI 通路），改成 DSH 原生 Provider 与设置界面。
+插件基于 [`miaocell/magpie-doubao-work-auth`](https://github.com/miaocell/magpie-doubao-work-auth) 的协议实现（已同步 `0.5.8` 与 `0.6.0-rc.2` 的网页、风控和 ACP 修复），改成 DSH 原生 Provider 与设置界面。
 
 ![豆包工作设置界面](docs/images/overview.png)
 
@@ -80,6 +80,7 @@ doubao auth status      # 可选：确认已登录
 - **v1.0.1**：图标换为提供的官方豆包 PNG（清单 `icon.png`，内联导入各尺寸自适应），移除旧 SVG；工具与权限页的两组单选项收进下拉框，只展示当前选择和一句提示；模型详情操作按钮固定在标题右侧同一行，窄屏再换行。
 - **v1.0.2**：移除 CLI 卡片里的「20 个 CLI 模型」跳转按钮（直接从顶部「模型」页签切换）；「验证登录」「退出 CLI」移到卡片上层右侧并纵向排列，确认退出时的提示与确认/取消按钮也在右侧列中。
 - **v1.0.3**：设置页右上角同时显示两个独立状态徽标：CLI 登录状态与网页版登录状态；分别反映已登录、未登录、检测/扫码中、未安装、已停用等状态，不再只显示当前优先的一项。
+- **v1.1.0**：同步上游 `0.5.8` 与 `0.6.0-rc.2` 合集。网页风控默认自动打开验证窗口、注入账号 Cookie 并发送「你好」，同一账号 60 秒内不重复开窗，`DOUBAO_VERIFY_WINDOW=off` 可关闭，滑块/点选验证码仍人工完成并保存截图到 `verify/`；接入模型回退真实原因、1M 上下文、`menuConfV2` 解析和客户端读取修复；ACP 客户端记录已打开会话，同进程复用而不再重复 `session/load`，进程退出清理会话表，长任务保留 3 分钟空闲与协议活动续期。根 README 改为 DSH 专属简洁说明并使用官方 PNG 图标。
 - **v0.6.0**：从 DSH `role:system` / `developer` 提取完整系统提示并通过官方 ACP `systemPrompt` 覆盖发送；原生工具活动一旦出现即中止本轮；提示与工具目录变化时重连并恢复会话；更新已知边界和诊断说明。
 - **v0.5.1**：当前每步获准工具集的签名变化时，自动重连并刷新 CLI 的 MCP 工具目录，同时用 `session/load` 保留原生上下文；工具执行始终强制绑定当前发起代理。
 - **v0.5.0**：移除提示词 JSON 工具提案，改为原生 ACP 会话 + 按 DSH 代理步骤绑定的反向 MCP 工具桥；模型/档位热切换、辅助调用隔离、团队与子代理工具转发，更新说明与安全边界。

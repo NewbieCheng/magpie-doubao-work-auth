@@ -13,9 +13,41 @@ var __export = (target, all) => {
     __defProp(target, name2, { get: all[name2], enumerable: true });
 };
 
+// src/magpie/paths.mjs
+var paths_exports = {};
+__export(paths_exports, {
+  cacheRoot: () => cacheRoot,
+  dataRoot: () => dataRoot,
+  settingsFile: () => settingsFile,
+  vaultRoot: () => vaultRoot
+});
+import { homedir } from "node:os";
+import { join as join2 } from "node:path";
+function dataRoot() {
+  if (process.env.DSH_DOUBAO_DATA_DIR) return process.env.DSH_DOUBAO_DATA_DIR;
+  const dshHome = process.env.DSH_HOME || join2(homedir(), ".dsh");
+  return join2(dshHome, "doubao-work");
+}
+function cacheRoot() {
+  if (process.env.DOUBAO_WORK_CACHE) return process.env.DOUBAO_WORK_CACHE;
+  return join2(dataRoot(), "cache");
+}
+function vaultRoot() {
+  if (process.env.DOUBAO_WORK_VAULT) return process.env.DOUBAO_WORK_VAULT;
+  return join2(dataRoot(), "vault");
+}
+function settingsFile() {
+  return join2(dataRoot(), "settings.json");
+}
+var init_paths = __esm({
+  "src/magpie/paths.mjs"() {
+  }
+});
+
 // src/magpie/cdp.mjs
 var cdp_exports = {};
 __export(cdp_exports, {
+  attachPage: () => attachPage,
   browserCandidates: () => browserCandidates,
   cookiesFromDebugPort: () => cookiesFromDebugPort,
   findDebugPorts: () => findDebugPorts,
@@ -90,6 +122,12 @@ function connect(url) {
       reject(new Error("\u8FDE\u4E0D\u4E0A\u6D4F\u89C8\u5668\u8C03\u8BD5\u7AEF\u53E3\u3002"));
     });
   });
+}
+async function attachPage(port) {
+  const list = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2e3) }).then((r) => r.json());
+  const page = Array.isArray(list) ? list.find((t) => t.type === "page" && t.webSocketDebuggerUrl) : void 0;
+  if (!page) throw new Error("\u8C03\u8BD5\u7AEF\u53E3\u4E0A\u6CA1\u6709\u53EF\u7528\u7684\u9875\u9762\u3002");
+  return connect(page.webSocketDebuggerUrl);
 }
 async function readViaDebugPort(debugUrl, domain = "doubao.com", httpBase) {
   let pageUrl = debugUrl;
@@ -1957,29 +1995,8 @@ async function findTeaCache(dir) {
 import { createCipheriv as createCipheriv2, createDecipheriv as createDecipheriv2, randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile as readFile3, rename, unlink, writeFile as writeFile2 } from "node:fs/promises";
 import { dirname, join as join3 } from "node:path";
+init_paths();
 import { spawn as spawn2 } from "node:child_process";
-
-// src/magpie/paths.mjs
-import { homedir } from "node:os";
-import { join as join2 } from "node:path";
-function dataRoot() {
-  if (process.env.DSH_DOUBAO_DATA_DIR) return process.env.DSH_DOUBAO_DATA_DIR;
-  const dshHome = process.env.DSH_HOME || join2(homedir(), ".dsh");
-  return join2(dshHome, "doubao-work");
-}
-function cacheRoot() {
-  if (process.env.DOUBAO_WORK_CACHE) return process.env.DOUBAO_WORK_CACHE;
-  return join2(dataRoot(), "cache");
-}
-function vaultRoot() {
-  if (process.env.DOUBAO_WORK_VAULT) return process.env.DOUBAO_WORK_VAULT;
-  return join2(dataRoot(), "vault");
-}
-function settingsFile() {
-  return join2(dataRoot(), "settings.json");
-}
-
-// src/magpie/vault.mjs
 function keyFile() {
   return join3(dirname(vaultRoot()), "vault.key");
 }
@@ -2593,6 +2610,7 @@ function mergeCatalogs(...catalogs) {
 import { createHash as createHash2, randomUUID as randomUUID2 } from "node:crypto";
 import { mkdir as mkdir2, readdir, readFile as readFile4, rename as rename2, unlink as unlink2, writeFile as writeFile3 } from "node:fs/promises";
 import { join as join5 } from "node:path";
+init_paths();
 var active = /* @__PURE__ */ new Set();
 var LOCAL_ID = /^local_[a-f0-9]{32}$/;
 var CLEANUP_BUDGET_MS = 3e3;
@@ -2813,9 +2831,11 @@ var ConversationLease = class {
 // src/magpie/verify.mjs
 init_cdp();
 var CHAT_URL = "https://www.doubao.com/chat/";
+var COOKIE_URL = "https://www.doubao.com/";
 function autoWindowEnabled() {
-  const flag = String(process.env.DOUBAO_VERIFY_WINDOW ?? "").toLowerCase();
-  return flag === "auto" || flag === "1" || flag === "true";
+  const flag = String(process.env.DOUBAO_VERIFY_WINDOW ?? "").trim().toLowerCase();
+  if (!flag) return true;
+  return !(flag === "off" || flag === "0" || flag === "false" || flag === "no" || flag === "manual");
 }
 var openWindows = /* @__PURE__ */ new Map();
 var lastAttempt = /* @__PURE__ */ new Map();
@@ -2843,51 +2863,144 @@ async function openVerifyWindow(session, { userInitiated = false } = {}) {
   if (!cookies.length) return { opened: false, reason: "\u6CA1\u6709\u53EF\u7528\u7684 Cookie" };
   let browser;
   try {
-    browser = await launchDebugBrowser({ url: CHAT_URL });
+    browser = await launchDebugBrowser({ url: "about:blank" });
   } catch (error) {
     return { opened: false, reason: error.message };
   }
+  let cdp = null;
   try {
-    await writeCookies(browser.port, cookies);
+    cdp = await writeCookies(browser.port, cookies);
   } catch {
   }
   openWindows.set(uid, browser);
+  if (cdp) autoPass(cdp).catch(() => {
+  });
   return { opened: true };
 }
 async function writeCookies(port, cookies) {
-  const { readViaDebugPort: readViaDebugPort2 } = await Promise.resolve().then(() => (init_cdp(), cdp_exports));
+  const { attachPage: attachPage2 } = await Promise.resolve().then(() => (init_cdp(), cdp_exports));
   for (let i = 0; i < 40; i++) {
+    let cdp;
     try {
-      const session = await readViaDebugPort2(`http://127.0.0.1:${port}`, "doubao.com");
-      if (session?.send) {
-        const list = cookies.filter((c) => c?.name && c?.domain).map((c) => ({
-          name: c.name,
-          value: c.value ?? "",
-          domain: c.domain,
-          path: c.path || "/",
-          secure: c.secure ?? true,
-          httpOnly: c.httpOnly ?? false,
-          sameSite: c.sameSite || "Lax"
-        }));
-        if (list.length) await session.send("Network.setCookies", { cookies: list });
-        await session.send("Page.reload", {});
-        return;
-      }
+      cdp = await attachPage2(port);
+      const list = cookies.filter((c) => c?.name).map((c) => ({
+        name: c.name,
+        value: c.value ?? "",
+        url: COOKIE_URL,
+        secure: c.secure ?? true,
+        httpOnly: c.httpOnly ?? false,
+        sameSite: c.sameSite || "Lax"
+      }));
+      if (list.length) await cdp.send("Network.setCookies", { cookies: list });
+      await cdp.send("Page.navigate", { url: CHAT_URL });
+      return cdp;
     } catch {
+      try {
+        cdp?.close?.();
+      } catch {
+      }
     }
     await new Promise((r) => setTimeout(r, 250));
   }
   throw new Error("\u6D4F\u89C8\u5668\u542F\u52A8\u8D85\u65F6");
 }
+var AUTO_SAY = "\u4F60\u597D";
+var EDITOR_FOUND = `(() => {
+  const sels = ['textarea', '[contenteditable="true"]', '[contenteditable=""]'];
+  for (const s of sels) { const el = document.querySelector(s); if (el && el.offsetParent !== null) return s; }
+  return '';
+})()`;
+var CAPTCHA_FOUND = `(() => {
+  const hits = [];
+  for (const f of document.querySelectorAll('iframe')) {
+    const s = f.src || '';
+    if (/captcha|verify|secsdk|security/i.test(s)) hits.push('iframe ' + s.slice(0, 100));
+  }
+  for (const el of document.querySelectorAll('[class*="captcha" i],[id*="captcha" i]')) {
+    if (el.offsetParent !== null) hits.push((el.tagName || '').toLowerCase() + ' ' + String(el.className || el.id).slice(0, 60));
+  }
+  return hits.slice(0, 5);
+})()`;
+async function pageEval(cdp, expression) {
+  const r = await cdp.send("Runtime.evaluate", { expression, returnByValue: true });
+  if (r?.exceptionDetails) throw new Error(r.exceptionDetails?.text || "\u9875\u9762\u811A\u672C\u51FA\u9519");
+  return r?.result?.value;
+}
+async function waitUntil(cdp, expression, { tries = 40, gap = 500 } = {}) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      if (await pageEval(cdp, expression)) return true;
+    } catch {
+    }
+    await new Promise((r) => setTimeout(r, gap));
+  }
+  return false;
+}
+async function saveCaptchaShot(cdp) {
+  try {
+    const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
+    if (!data) return;
+    const { mkdir: mkdir6, writeFile: writeFile7 } = await import("node:fs/promises");
+    const { join: join10 } = await import("node:path");
+    const { cacheRoot: cacheRoot2 } = await Promise.resolve().then(() => (init_paths(), paths_exports));
+    const dir = join10(cacheRoot2(), "verify");
+    await mkdir6(dir, { recursive: true });
+    await writeFile7(join10(dir, `captcha-${Date.now()}.png`), Buffer.from(data, "base64"));
+  } catch {
+  }
+}
+async function autoPass(cdp, { gap = 500 } = {}) {
+  if (!cdp?.send) return { sent: false, captcha: false };
+  await waitUntil(cdp, `location.href.includes('doubao.com/chat') && document.readyState === 'complete'`, { tries: 60, gap });
+  let sel = "";
+  for (let i = 0; i < 40; i++) {
+    try {
+      sel = await pageEval(cdp, EDITOR_FOUND);
+    } catch {
+    }
+    if (sel) break;
+    await new Promise((r) => setTimeout(r, gap));
+  }
+  if (!sel) return { sent: false, captcha: false };
+  await pageEval(cdp, `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (el) el.focus(); return !!el; })()`);
+  await cdp.send("Input.insertText", { text: AUTO_SAY });
+  await new Promise((r) => setTimeout(r, 200));
+  for (const type of ["keyDown", "keyUp"]) {
+    await cdp.send("Input.dispatchKeyEvent", {
+      type,
+      key: "Enter",
+      code: "Enter",
+      windowsVirtualKeyCode: 13,
+      nativeVirtualKeyCode: 13
+    });
+  }
+  let hits = [];
+  for (let i = 0; i < 10; i++) {
+    try {
+      hits = await pageEval(cdp, CAPTCHA_FOUND) || [];
+    } catch {
+    }
+    if (Array.isArray(hits) && hits.length) break;
+    if (i === 9) break;
+    await new Promise((r) => setTimeout(r, gap));
+  }
+  const captcha = Array.isArray(hits) && hits.length > 0;
+  if (captcha) {
+    console.warn(`[doubao] \u9A8C\u8BC1\u7A97\u53E3\u91CC\u51FA\u73B0\u9A8C\u8BC1\u7801\uFF08${hits[0]}\uFF09\uFF0C\u622A\u56FE\u5DF2\u5B58\u5230\u6570\u636E\u76EE\u5F55 verify/ \u4E0B\uFF0C\u8FD9\u4E00\u6B65\u5F97\u4EBA\u70B9\u3002`);
+    await saveCaptchaShot(cdp);
+  }
+  return { sent: true, captcha, ...captcha ? { captchaHits: hits } : {} };
+}
 function verifyHint(session) {
   const enabled = autoWindowEnabled();
   if (enabled) {
-    return "\u5DF2\u5C1D\u8BD5\u4E3A\u4F60\u6253\u5F00\u9A8C\u8BC1\u7A97\u53E3\uFF1B\u5982\u679C\u6CA1\u5F39\u51FA\u6765\uFF0C\u624B\u52A8\u6253\u5F00 https://www.doubao.com/chat/ \u53D1\u4E00\u53E5\u8BDD\u5373\u53EF\u3002";
+    return "\u5DF2\u5C1D\u8BD5\u4E3A\u4F60\u6253\u5F00\u9A8C\u8BC1\u7A97\u53E3\u5E76\u81EA\u52A8\u53D1\u4E00\u6761\u6D88\u606F\uFF1B\u5982\u679C\u6CA1\u5F39\u51FA\u6765\uFF0C\u624B\u52A8\u6253\u5F00 https://www.doubao.com/chat/ \u53D1\u4E00\u53E5\u8BDD\u5373\u53EF\u3002";
   }
   return "\u6253\u5F00 https://www.doubao.com/chat/ \u53D1\u4E00\u53E5\u8BDD\u5373\u53EF\u89E3\u9664\u9A8C\u8BC1\uFF1B\u9A8C\u8BC1\u901A\u8FC7\u540E\u63D2\u4EF6\u4F1A\u81EA\u52A8\u63A2\u6D4B\u5E76\u6062\u590D\u3002";
 }
 
 // src/magpie/context.mjs
+init_paths();
 import { createHash as createHash3, randomUUID as randomUUID3 } from "node:crypto";
 import { mkdir as mkdir3, readdir as readdir2, readFile as readFile5, rename as rename3, unlink as unlink3, writeFile as writeFile4, stat } from "node:fs/promises";
 import { join as join6 } from "node:path";
@@ -3556,6 +3669,7 @@ data: ${JSON.stringify(data)}
 }
 
 // src/magpie/diag.mjs
+init_paths();
 import { randomUUID as randomUUID6 } from "node:crypto";
 import { mkdir as mkdir4, readdir as readdir3, writeFile as writeFile5 } from "node:fs/promises";
 import { join as join7 } from "node:path";
@@ -4260,6 +4374,7 @@ function checkinWindow(state) {
 }
 
 // src/accounts.js
+init_paths();
 var META_FILE = () => settingsFile().replace(/settings\.json$/, "account.json");
 var LOGIN_TIMEOUT_MS = 10 * 6e4;
 var LOGIN_POLL_MS = 1200;
@@ -5236,7 +5351,7 @@ var AccountManager = class {
     };
     return {
       ok: true,
-      version: "1.0.3",
+      version: "1.1.0",
       channels: { ...this.settings.channels },
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
@@ -5300,6 +5415,7 @@ var AcpClient = class {
     this.stopping = false;
     this.initialized = false;
     this.agentInfo = null;
+    this.openSessions = /* @__PURE__ */ new Set();
   }
   /** 起进程并握手。并发调用共用同一次启动。 */
   async ensureStarted() {
@@ -5345,6 +5461,7 @@ var AcpClient = class {
       if (this.child !== child) return;
       this.child = null;
       this.initialized = false;
+      this.openSessions.clear();
       this.#rejectPending(
         `\u8C46\u5305 CLI \u8FDB\u7A0B\u9000\u51FA\u4E86\uFF08${reason}\uFF09`,
         "acp_exit"
@@ -5359,7 +5476,7 @@ var AcpClient = class {
     try {
       const info = await this.request("initialize", {
         protocolVersion: 1,
-        clientInfo: { name: "dsh-doubao-work", version: "1.0.3" },
+        clientInfo: { name: "dsh-doubao-work", version: "1.1.0" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
       }, START_TIMEOUT_MS);
       if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError("CLI \u63E1\u624B\u5931\u8D25\u6216\u534F\u8BAE\u7248\u672C\u4E0D\u517C\u5BB9\u3002", 502, "acp_protocol_error");
@@ -5507,22 +5624,30 @@ var AcpClient = class {
   /** 建新会话。cwd 必须是已存在的目录，否则 CLI 会拒。 */
   async newSession(cwd = this.cwd, options = {}) {
     await this.ensureStarted();
-    return this.request("session/new", {
+    const created = await this.request("session/new", {
       cwd: cwd || process.cwd(),
       mcpServers: options.mcpServers ?? [],
       ...options.systemPrompt !== void 0 ? { systemPrompt: options.systemPrompt } : {}
     });
+    if (created?.sessionId) this.openSessions.add(created.sessionId);
+    return created;
   }
   /** 复活一个已有会话。跨进程可用（实测过）。 */
   async loadSession(sessionId, cwd = this.cwd, options = {}) {
     await this.ensureStarted();
     if (!this.capabilities?.loadSession) throw new ProviderError("CLI \u4E0D\u652F\u6301\u6062\u590D\u4F1A\u8BDD\u3002", 400, "acp_load_unsupported");
-    return this.request("session/load", {
+    if (this.openSessions.has(sessionId)) {
+      this.touch();
+      return { sessionId, alreadyOpen: true };
+    }
+    const result = await this.request("session/load", {
       sessionId,
       cwd: cwd || process.cwd(),
       mcpServers: options.mcpServers ?? [],
       ...options.systemPrompt !== void 0 ? { systemPrompt: options.systemPrompt } : {}
     });
+    this.openSessions.add(sessionId);
+    return result;
   }
   /** 发一条消息。内容通过 onUpdate 流式回来，这里只等最终 stopReason。 */
   async prompt(sessionId, text2, timeoutMs = DEFAULT_TIMEOUT_MS) {
@@ -5558,6 +5683,7 @@ var AcpClient = class {
       clearTimeout(this.idleTimer);
       this.idleTimer = null;
     }
+    this.openSessions.clear();
     if (!this.child) {
       this.#rejectPending("\u8C46\u5305 CLI \u5DF2\u505C\u6B62\u3002");
       return;

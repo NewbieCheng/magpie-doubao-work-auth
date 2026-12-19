@@ -433,6 +433,18 @@ export function buildModels() {
   }
 }
 
+/**
+ * Mark a fallback model list and carry the real reason for magpie hosts (#37).
+ * DSH keeps its own richer warning fields; this preserves upstream API parity.
+ */
+export function markFellBack(models, why) {
+  try {
+    Object.defineProperty(models, Symbol.for('magpie.fellBack'), { value: true, configurable: true })
+    if (why) Object.defineProperty(models, Symbol.for('magpie.fellBackWhy'), { value: String(why), configurable: true })
+  } catch { /* frozen lists still fall back, only the marker is skipped */ }
+  return models
+}
+
 /** 转成 magpie 的 Model 形状 */
 export function magpieModels(catalog, providerId = 'doubao') {
   return Object.fromEntries([...catalog].map(([id, model]) => {
