@@ -1810,6 +1810,14 @@ var client_default = `/* Doubao Work settings surface. All colors derive from DS
   .dbw-cli-top { gap: 8px; }
   .dbw-cli-side-actions { width: 106px; }
 }
+
+/* v1.0.3: independent CLI and Web login states in the header. */
+.dbw-status-group { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; max-width: 100%; }
+.dbw-status-group .dbw-status-chip { height: 27px; gap: 6px; padding: 0 10px; font-size: 11.5px; }
+.dbw-status-group .dbw-status-dot { width: 5px; height: 5px; }
+@media (max-width: 430px) {
+  .dbw-header > .dbw-status-group { justify-content: flex-start; }
+}
 `;
 
 // src/assets/doubao-avatar.png
@@ -2374,24 +2382,43 @@ function Spinner({ size = 15 }) {
 }
 function StatusChip({ status, cli }) {
   const phase = status?.login?.phase;
-  let label = "\u672A\u767B\u5F55";
-  let state = "idle";
-  if (status?.channels?.cli === false && status?.channels?.web === false) label = "\u901A\u9053\u5DF2\u5173\u95ED";
-  else if (cli?.loggedIn && status?.channels?.cli !== false) {
-    state = "ok";
-    label = "CLI \u5DF2\u767B\u5F55";
+  let cliLabel = "CLI \u672A\u767B\u5F55";
+  let cliState = "idle";
+  if (!status) {
+    cliLabel = "CLI \u68C0\u6D4B\u4E2D\u2026";
+    cliState = "wait";
+  } else if (status.channels?.cli === false) {
+    cliLabel = cli?.loggedIn ? "CLI \u5DF2\u767B\u5F55 \xB7 \u505C\u7528" : "CLI \u5DF2\u505C\u7528";
+  } else if (cli?.loggedIn) {
+    cliLabel = "CLI \u5DF2\u767B\u5F55";
+    cliState = "ok";
   } else if (cli?.loginState === "waiting") {
-    state = "wait";
-    label = "CLI \u7B49\u5F85\u626B\u7801";
-  } else if (!status) label = "\u8FDE\u63A5\u4E2D\u2026";
-  else if (ACTIVE_PHASES.has(phase)) {
-    state = "wait";
-    label = phase === "starting" ? "\u6B63\u5728\u6253\u5F00\u767B\u5F55\u7A97\u53E3\u2026" : phase === "waiting" ? "\u7B49\u5F85\u626B\u7801\u767B\u5F55\u2026" : "\u6B63\u5728\u9A8C\u8BC1\u767B\u5F55\u2026";
-  } else if (status.loggedIn && status.channels?.web !== false && status.account?.enabled !== false) {
-    state = "ok";
-    label = "\u7F51\u9875\u5DF2\u8FDE\u63A5";
-  } else if (status.loggedIn || cli?.loggedIn) label = "\u5DF2\u767B\u5F55 \xB7 \u63A5\u5165\u505C\u7528";
-  return /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-status-chip", "data-state": state }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-status-dot" }), /* @__PURE__ */ import_react.default.createElement("span", null, label));
+    cliLabel = "CLI \u7B49\u5F85\u626B\u7801";
+    cliState = "wait";
+  } else if (cli?.loginState === "verifying") {
+    cliLabel = "CLI \u9A8C\u8BC1\u4E2D\u2026";
+    cliState = "wait";
+  } else if (cli?.installed === false) {
+    cliLabel = "CLI \u672A\u5B89\u88C5";
+  } else if (cli?.loginState === "error") {
+    cliLabel = "CLI \u9A8C\u8BC1\u5931\u8D25";
+  }
+  const webEnabled = status?.channels?.web !== false && status?.account?.enabled !== false;
+  let webLabel = "\u7F51\u9875\u672A\u767B\u5F55";
+  let webState = "idle";
+  if (!status) {
+    webLabel = "\u7F51\u9875\u68C0\u6D4B\u4E2D\u2026";
+    webState = "wait";
+  } else if (status.loggedIn) {
+    webLabel = webEnabled ? "\u7F51\u9875\u5DF2\u767B\u5F55" : "\u7F51\u9875\u5DF2\u767B\u5F55 \xB7 \u505C\u7528";
+    webState = webEnabled ? "ok" : "idle";
+  } else if (ACTIVE_PHASES.has(phase)) {
+    webLabel = phase === "starting" ? "\u7F51\u9875\u6253\u5F00\u4E2D\u2026" : phase === "waiting" ? "\u7F51\u9875\u7B49\u5F85\u626B\u7801" : "\u7F51\u9875\u9A8C\u8BC1\u4E2D\u2026";
+    webState = "wait";
+  } else if (status.channels?.web === false) {
+    webLabel = "\u7F51\u9875\u5DF2\u505C\u7528";
+  }
+  return /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-status-group", role: "group", "aria-label": "\u767B\u5F55\u72B6\u6001" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-status-chip", "data-channel": "cli", "data-state": cliState }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-status-dot" }), /* @__PURE__ */ import_react.default.createElement("span", null, cliLabel)), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-status-chip", "data-channel": "web", "data-state": webState }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-status-dot" }), /* @__PURE__ */ import_react.default.createElement("span", null, webLabel)));
 }
 function Switch({ checked, disabled, label, onChange }) {
   return /* @__PURE__ */ import_react.default.createElement(
@@ -3405,7 +3432,7 @@ function DoubaoWorkSection(props = {}) {
         if (loggedIn && webActive) void loadQuota();
       }
     }
-  ) : null), /* @__PURE__ */ import_react.default.createElement("div", { role: "tabpanel", id: `${id}-tools`, "aria-labelledby": `${id}-tools-tab`, hidden: tab !== "tools" }, tab === "tools" ? /* @__PURE__ */ import_react.default.createElement(ToolsTab, { cli, events, run: runCli, busy: cliBusy }) : null), /* @__PURE__ */ import_react.default.createElement("div", { role: "tabpanel", id: `${id}-diagnostics`, "aria-labelledby": `${id}-diagnostics-tab`, hidden: tab !== "diagnostics" }, tab === "diagnostics" ? /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-card dbw-settings-card dbw-diag-card" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-card-head" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("h3", null, "\u8FD0\u884C\u72B6\u6001"), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-card-sub" }, "\u8C46\u5305\u5DE5\u4F5C v1.0.2 \xB7 \u5B98\u65B9 CLI \u4E0E\u7F51\u9875\u7248\u72EC\u7ACB\u8FDE\u63A5\u3002")), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-card-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small dbw-btn--ghost", onClick: () => window.open(GITHUB_URL, "_blank", "noopener,noreferrer") }, "GitHub ", /* @__PURE__ */ import_react.default.createElement(ExternalIcon, { size: 13 })))), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-diag-grid" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "\u5B98\u65B9 CLI"), /* @__PURE__ */ import_react.default.createElement("strong", null, cli?.version || (cli?.installed ? "\u5DF2\u5B89\u88C5" : "\u672A\u68C0\u6D4B")), /* @__PURE__ */ import_react.default.createElement("small", null, cli?.loggedIn ? "\u5DF2\u767B\u5F55" : "\u672A\u786E\u8BA4\u767B\u5F55")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "\u7F51\u9875\u7248"), /* @__PURE__ */ import_react.default.createElement("strong", null, loggedIn ? "\u5DF2\u8FDE\u63A5" : "\u672A\u8FDE\u63A5"), /* @__PURE__ */ import_react.default.createElement("small", null, linked ? "\u4E0E CLI \u540C\u4E00\u8D26\u53F7" : "\u72EC\u7ACB\u8D26\u53F7")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "CLI \u6A21\u578B"), /* @__PURE__ */ import_react.default.createElement("strong", null, (models ?? []).filter((m) => m.transport === "acp" && !m.hidden).length), /* @__PURE__ */ import_react.default.createElement("small", null, "\u5DF2\u542F\u7528")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "\u7F51\u9875\u6A21\u578B"), /* @__PURE__ */ import_react.default.createElement("strong", null, (models ?? []).filter((m) => m.transport !== "acp" && !m.hidden).length), /* @__PURE__ */ import_react.default.createElement("small", null, "\u5DF2\u542F\u7528"))), cli?.executable ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-diag-path" }, /* @__PURE__ */ import_react.default.createElement("span", null, "CLI \u8DEF\u5F84"), /* @__PURE__ */ import_react.default.createElement("code", null, cli.executable)) : null, cli?.error || modelsError || modelsMeta?.warning ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-acp-error" }, cli?.error || modelsError || modelsMeta.warning) : null, /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-diag-foot" }, /* @__PURE__ */ import_react.default.createElement(ShieldIcon, { size: 13 }), "CLI \u51ED\u636E\u7531\u5B98\u65B9\u7BA1\u7406\uFF0C\u7F51\u9875\u51ED\u636E\u7531\u672C\u673A\u52A0\u5BC6\u4FDD\u5B58\uFF1B\u4E24\u4E2A\u901A\u9053\u72EC\u7ACB\u9000\u51FA\u3002")), /* @__PURE__ */ import_react.default.createElement(EventList, { events })) : null));
+  ) : null), /* @__PURE__ */ import_react.default.createElement("div", { role: "tabpanel", id: `${id}-tools`, "aria-labelledby": `${id}-tools-tab`, hidden: tab !== "tools" }, tab === "tools" ? /* @__PURE__ */ import_react.default.createElement(ToolsTab, { cli, events, run: runCli, busy: cliBusy }) : null), /* @__PURE__ */ import_react.default.createElement("div", { role: "tabpanel", id: `${id}-diagnostics`, "aria-labelledby": `${id}-diagnostics-tab`, hidden: tab !== "diagnostics" }, tab === "diagnostics" ? /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-card dbw-settings-card dbw-diag-card" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-card-head" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("h3", null, "\u8FD0\u884C\u72B6\u6001"), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-card-sub" }, "\u8C46\u5305\u5DE5\u4F5C v1.0.3 \xB7 \u5B98\u65B9 CLI \u4E0E\u7F51\u9875\u7248\u72EC\u7ACB\u8FDE\u63A5\u3002")), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-card-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small dbw-btn--ghost", onClick: () => window.open(GITHUB_URL, "_blank", "noopener,noreferrer") }, "GitHub ", /* @__PURE__ */ import_react.default.createElement(ExternalIcon, { size: 13 })))), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-diag-grid" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "\u5B98\u65B9 CLI"), /* @__PURE__ */ import_react.default.createElement("strong", null, cli?.version || (cli?.installed ? "\u5DF2\u5B89\u88C5" : "\u672A\u68C0\u6D4B")), /* @__PURE__ */ import_react.default.createElement("small", null, cli?.loggedIn ? "\u5DF2\u767B\u5F55" : "\u672A\u786E\u8BA4\u767B\u5F55")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "\u7F51\u9875\u7248"), /* @__PURE__ */ import_react.default.createElement("strong", null, loggedIn ? "\u5DF2\u8FDE\u63A5" : "\u672A\u8FDE\u63A5"), /* @__PURE__ */ import_react.default.createElement("small", null, linked ? "\u4E0E CLI \u540C\u4E00\u8D26\u53F7" : "\u72EC\u7ACB\u8D26\u53F7")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "CLI \u6A21\u578B"), /* @__PURE__ */ import_react.default.createElement("strong", null, (models ?? []).filter((m) => m.transport === "acp" && !m.hidden).length), /* @__PURE__ */ import_react.default.createElement("small", null, "\u5DF2\u542F\u7528")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "\u7F51\u9875\u6A21\u578B"), /* @__PURE__ */ import_react.default.createElement("strong", null, (models ?? []).filter((m) => m.transport !== "acp" && !m.hidden).length), /* @__PURE__ */ import_react.default.createElement("small", null, "\u5DF2\u542F\u7528"))), cli?.executable ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-diag-path" }, /* @__PURE__ */ import_react.default.createElement("span", null, "CLI \u8DEF\u5F84"), /* @__PURE__ */ import_react.default.createElement("code", null, cli.executable)) : null, cli?.error || modelsError || modelsMeta?.warning ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-acp-error" }, cli?.error || modelsError || modelsMeta.warning) : null, /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-diag-foot" }, /* @__PURE__ */ import_react.default.createElement(ShieldIcon, { size: 13 }), "CLI \u51ED\u636E\u7531\u5B98\u65B9\u7BA1\u7406\uFF0C\u7F51\u9875\u51ED\u636E\u7531\u672C\u673A\u52A0\u5BC6\u4FDD\u5B58\uFF1B\u4E24\u4E2A\u901A\u9053\u72EC\u7ACB\u9000\u51FA\u3002")), /* @__PURE__ */ import_react.default.createElement(EventList, { events })) : null));
 }
 function SettingsNavIcon({ size = 16 }) {
   return /* @__PURE__ */ import_react.default.createElement(BrandMark, { size });

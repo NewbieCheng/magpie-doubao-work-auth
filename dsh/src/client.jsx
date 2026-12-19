@@ -214,28 +214,53 @@ function Spinner({ size = 15 }) {
 
 function StatusChip({ status, cli }) {
   const phase = status?.login?.phase
-  let label = '未登录'
-  let state = 'idle'
-  if (status?.channels?.cli === false && status?.channels?.web === false) label = '通道已关闭'
-  else if (cli?.loggedIn && status?.channels?.cli !== false) {
-    state = 'ok'
-    label = 'CLI 已登录'
+  let cliLabel = 'CLI 未登录'
+  let cliState = 'idle'
+  if (!status) {
+    cliLabel = 'CLI 检测中…'
+    cliState = 'wait'
+  } else if (status.channels?.cli === false) {
+    cliLabel = cli?.loggedIn ? 'CLI 已登录 · 停用' : 'CLI 已停用'
+  } else if (cli?.loggedIn) {
+    cliLabel = 'CLI 已登录'
+    cliState = 'ok'
   } else if (cli?.loginState === 'waiting') {
-    state = 'wait'
-    label = 'CLI 等待扫码'
-  } else if (!status) label = '连接中…'
-  else if (ACTIVE_PHASES.has(phase)) {
-    state = 'wait'
-    label = phase === 'starting' ? '正在打开登录窗口…' : phase === 'waiting' ? '等待扫码登录…' : '正在验证登录…'
-  } else if (status.loggedIn && status.channels?.web !== false && status.account?.enabled !== false) {
-    state = 'ok'
-    label = '网页已连接'
-  } else if (status.loggedIn || cli?.loggedIn) label = '已登录 · 接入停用'
+    cliLabel = 'CLI 等待扫码'
+    cliState = 'wait'
+  } else if (cli?.loginState === 'verifying') {
+    cliLabel = 'CLI 验证中…'
+    cliState = 'wait'
+  } else if (cli?.installed === false) {
+    cliLabel = 'CLI 未安装'
+  } else if (cli?.loginState === 'error') {
+    cliLabel = 'CLI 验证失败'
+  }
+  const webEnabled = status?.channels?.web !== false && status?.account?.enabled !== false
+  let webLabel = '网页未登录'
+  let webState = 'idle'
+  if (!status) {
+    webLabel = '网页检测中…'
+    webState = 'wait'
+  } else if (status.loggedIn) {
+    webLabel = webEnabled ? '网页已登录' : '网页已登录 · 停用'
+    webState = webEnabled ? 'ok' : 'idle'
+  } else if (ACTIVE_PHASES.has(phase)) {
+    webLabel = phase === 'starting' ? '网页打开中…' : phase === 'waiting' ? '网页等待扫码' : '网页验证中…'
+    webState = 'wait'
+  } else if (status.channels?.web === false) {
+    webLabel = '网页已停用'
+  }
   return (
-    <span className="dbw-status-chip" data-state={state}>
-      <span className="dbw-status-dot" />
-      <span>{label}</span>
-    </span>
+    <div className="dbw-status-group" role="group" aria-label="登录状态">
+      <span className="dbw-status-chip" data-channel="cli" data-state={cliState}>
+        <span className="dbw-status-dot" />
+        <span>{cliLabel}</span>
+      </span>
+      <span className="dbw-status-chip" data-channel="web" data-state={webState}>
+        <span className="dbw-status-dot" />
+        <span>{webLabel}</span>
+      </span>
+    </div>
   )
 }
 
@@ -1754,7 +1779,7 @@ export function DoubaoWorkSection(props = {}) {
         {tab === 'diagnostics' ? <>
           <section className="dbw-card dbw-settings-card dbw-diag-card">
             <div className="dbw-card-head">
-            <div><h3>运行状态</h3><p className="dbw-card-sub">豆包工作 v1.0.2 · 官方 CLI 与网页版独立连接。</p></div>
+            <div><h3>运行状态</h3><p className="dbw-card-sub">豆包工作 v1.0.3 · 官方 CLI 与网页版独立连接。</p></div>
               <div className="dbw-card-actions">
                 <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>GitHub <ExternalIcon size={13} /></button>
               </div>

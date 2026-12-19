@@ -1770,3 +1770,11 @@
   .dbw-cli-top { gap: 8px; }
   .dbw-cli-side-actions { width: 106px; }
 }
+
+/* v1.0.3: independent CLI and Web login states in the header. */
+.dbw-status-group { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; max-width: 100%; }
+.dbw-status-group .dbw-status-chip { height: 27px; gap: 6px; padding: 0 10px; font-size: 11.5px; }
+.dbw-status-group .dbw-status-dot { width: 5px; height: 5px; }
+@media (max-width: 430px) {
+  .dbw-header > .dbw-status-group { justify-content: flex-start; }
+}
