@@ -262,6 +262,14 @@ export class AcpManager {
       const response = await chatAcp({
         client: entry.client, cwd, entry, rawModelId: raw, effort: level, mcpServers: entry.mcpServers ?? [], systemPrompt, configureSession,
         onSession: id => { turn.acpId = id },
+        onTraceUpdate: update => {
+          const event = update?.sessionUpdate
+          // Tool notifications carry origin classification and are forwarded
+          // from onToolCall below; everything else (real thoughts, answer
+          // chunks, plans) goes straight to the per-turn trace observer.
+          if (event === 'tool_call' || event === 'tool_call_update') return
+          try { onTraceActivity?.({ sessionKey, update }) } catch { /* observation */ }
+        },
         onToolCall: update => {
           if (turn.signal.aborted) return
           try { onToolActivity?.(update) } catch { /* observer */ }

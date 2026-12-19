@@ -1,6 +1,6 @@
 import React, { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import cssText from './client.css'
-import { CLI_TRACE_NODE_KIND, CLI_TRACE_RECORD, foldCliTrace } from './cli-trace-state.mjs'
+import { CLI_TRACE_NODE_KIND, CLI_TRACE_RECORD, buildCliTracePhases, foldCliTrace } from './cli-trace-state.mjs'
 
 const NS = 'dsh-doubao-work'
 const API = '/api/dsh-doubao-work'
@@ -961,7 +961,7 @@ function ToolsTab({ cli, events, run, busy }) {
     <section className="dbw-card">
       <h3>原生工具兼容</h3>
       {[
-        ['allow', '允许原生只读搜索（默认 · 推荐）', 'CLI 自带的只读搜索/文件读取可以直接执行；工具标题、状态与脱敏输入摘要会显示在主对话的「豆包 CLI 内部活动」卡片中。需要 CLI 审批的原生写/执行请求仍被拒绝；DSH 团队与子代理工具继续通过反向 MCP 工具桥由 DSH 审批执行。'],
+        ['allow', '允许原生只读搜索（默认 · 推荐）', 'CLI 自带的只读搜索/文件读取可以直接执行；主对话「豆包 CLI 内部活动」卡片会展示通过 ACP 或 CLI 本地轨迹可获得的真实工具名、参数/输出、每次状态变化与阶段耗时。需要 CLI 审批的原生写/执行请求仍被拒绝；DSH 团队与子代理工具继续通过反向 MCP 工具桥由 DSH 审批执行。'],
         ['block', '仅 DSH 工具桥（严格）', '任何不属于 dsh_tools 的 CLI 原生工具活动一旦上报，就立即中止本轮并报 cli_native_tool_blocked。严格模式可避免任务继续，但 CLI 可能在通知到达前已做内部读取。'],
       ].map(([value, label, hint]) => <label key={value} className="dbw-mode">
         <input type="radio" checked={policy === value} disabled={!cli || !!busy} onChange={() => run('native-tools', { policy: value })} />
@@ -977,7 +977,7 @@ function ToolsTab({ cli, events, run, busy }) {
     <section className="dbw-card">
       <h3>图片与主对话时间线</h3>
       <p className="dbw-card-sub">CLI 回答中独立成段的 <code>[Image](https://…图片地址)</code> 会规范为 Markdown 内联图片，直接显示在回答中并可点开 DSH 原生图片预览；普通链接、已有图片和思考内容不改写。图片仍由远程签名地址加载，地址过期或网络不可达时会显示加载失败。</p>
-      <p className="dbw-card-sub">主对话的「豆包 CLI 内部活动」卡片是只读旁路观察：显示 CLI 通过 ACP 上报的原生工具标题、类别、状态、脱敏命令/路径摘要和耗时，不产生 DSH <code>tool/call</code>，没有审批按钮，也不冒充 DSH 工具卡。模型/CLI 未下发的隐藏思考不会伪造；真实推理仍由 DSH 推理区显示。</p>
+      <p className="dbw-card-sub">主对话的「豆包 CLI 内部活动」卡片是只读旁路观察：按时间展示分析/规划、实际返回的思考正文、计划更新、每个原生工具及其参数/结果/错误、每次标题与状态变化和逐阶段耗时。工具明细优先来自 ACP；当主智能体身份与当轮调用数唯一匹配时，会只读补充官方 CLI 本地轨迹里的实际工具名、参数和结果，不创建额外工具卡。凭据会脱敏，单字段有明示上限。未返回的思考标记为“没有返回正文”，不伪造；这仍不是 DSH <code>tool/call</code>，没有审批按钮。</p>
     </section>
     <EventList events={events} />
   </>
@@ -1569,7 +1569,7 @@ export function DoubaoWorkSection(props = {}) {
       <div role="tabpanel" id={`${id}-diagnostics`} aria-labelledby={`${id}-diagnostics-tab`} hidden={tab !== 'diagnostics'}>
         {tab === 'diagnostics' ? <>
           <section className="dbw-card">
-            <div className="dbw-card-head"><h3>豆包工作 v0.8.0</h3>
+            <div className="dbw-card-head"><h3>豆包工作 v0.9.0</h3>
               <button type="button" className="dbw-btn dbw-btn--small" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>GitHub <ExternalIcon size={13} /></button>
             </div>
             <p>官方 CLI：{cli?.version || (cli?.installed ? '已安装' : '未检测到')} · {cli?.loggedIn ? '已登录' : '未确认登录'}</p>
@@ -1611,10 +1611,96 @@ function formatTraceDuration(ms) {
   return `${minutes} 分 ${seconds} 秒`
 }
 
+function formatTraceValue(value) {
+  if (typeof value === 'string') return value
+  try { return JSON.stringify(value, null, 2) ?? String(value) } catch { return String(value) }
+}
+
+function CliTraceDataBlock({ label, value }) {
+  if (value === undefined) return null
+  return (
+    <div className="dbw-cli-trace-data">
+      <div className="dbw-cli-trace-data-label">{label}</div>
+      <pre className="dbw-cli-trace-pre">{formatTraceValue(value)}</pre>
+    </div>
+  )
+}
+
+function CliTraceTool({ tool, now, running }) {
+  const [open, setOpen] = useState(true)
+  const state = tool.status === 'completed' ? 'completed'
+    : tool.status === 'failed' ? 'failed'
+      : tool.status === 'pending' ? 'pending' : 'in_progress'
+  const active = state === 'in_progress' || state === 'pending'
+  const started = Number(tool.startedAt)
+  const ended = Number.isFinite(Number(tool.endedAt)) ? Number(tool.endedAt) : Number(tool.updatedAt)
+  const durationMs = Number.isFinite(Number(tool.durationMs)) ? Number(tool.durationMs)
+    : Number.isFinite(started) ? Math.max(0, (running && active ? now : (Number.isFinite(ended) ? ended : started)) - started) : NaN
+  const hasDetails = ['input', 'output', 'content', 'locations', 'error', 'extra', 'local'].some(key => tool[key] !== undefined)
+    || (Array.isArray(tool.history) && tool.history.length > 0)
+  const history = Array.isArray(tool.history) ? tool.history : []
+  const local = tool.local && typeof tool.local === 'object' ? tool.local : undefined
+  return (
+    <div className="dbw-cli-trace-tool" data-status={state}>
+      <div className="dbw-cli-trace-tool-summary">
+        <span className="dbw-cli-trace-tool-mark" aria-hidden="true">{state === 'completed' ? '✓' : state === 'failed' ? '!' : state === 'pending' ? '·' : <span className="dbw-cli-trace-spinner" />}</span>
+        <div className="dbw-cli-trace-tool-main">
+          <div className="dbw-cli-trace-tool-line">
+            <span className="dbw-cli-trace-tool-name">{tool.title || 'CLI 工具活动'}</span>
+            <span className="dbw-cli-trace-tool-state">
+              {CLI_TOOL_STATUS_LABELS[tool.status] || '进行中'} · {CLI_TOOL_KIND_LABELS[tool.kind] || '工具'}
+              {Number.isFinite(durationMs) ? ` · ${formatTraceDuration(durationMs)}` : ''}
+            </span>
+          </div>
+          {tool.summary ? <code className="dbw-cli-trace-summary">{tool.summary}</code> : null}
+          {local?.name ? <code className="dbw-cli-trace-local-name">{local.name}</code> : null}
+        </div>
+        {hasDetails ? <button type="button" className="dbw-cli-trace-detail-toggle" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? '隐藏明细' : '查看明细'}</button> : null}
+      </div>
+      {open && hasDetails ? <div className="dbw-cli-trace-detail">
+        {local ? <>
+          <CliTraceDataBlock label="CLI 本地轨迹 · 实际工具名" value={local.name} />
+          <CliTraceDataBlock label="CLI 本地轨迹 · 调用参数" value={local.input} />
+          <CliTraceDataBlock label="CLI 本地轨迹 · 返回结果" value={local.output} />
+        </> : null}
+        <CliTraceDataBlock label="调用参数" value={tool.input} />
+        <CliTraceDataBlock label="工具输出" value={tool.output} />
+        <CliTraceDataBlock label="工具内容" value={tool.content} />
+        <CliTraceDataBlock label="错误" value={tool.error} />
+        <CliTraceDataBlock label="位置" value={tool.locations} />
+        <CliTraceDataBlock label="其他上报字段" value={tool.extra} />
+        {history.length > 0 ? <div className="dbw-cli-trace-history">
+          <div className="dbw-cli-trace-data-label">状态变化（{history.length} 次）</div>
+          {history.map((item, index) => {
+            const offset = Number.isFinite(started) && Number.isFinite(Number(item.at)) ? Math.max(0, Number(item.at) - started) : undefined
+            return <div key={`${item.at}-${index}`} className="dbw-cli-trace-history-row">
+              <span className="dbw-cli-trace-history-time">{offset === undefined ? '—' : `+${formatTraceDuration(offset)}`}</span>
+              <span className="dbw-cli-trace-history-title">{item.title || 'CLI 工具活动'}</span>
+              <span className="dbw-cli-trace-history-state">{CLI_TOOL_STATUS_LABELS[item.status] || item.status || '状态未知'}</span>
+            </div>
+          })}
+        </div> : null}
+      </div> : null}
+    </div>
+  )
+}
+
+function CliTracePlan({ entries }) {
+  if (!Array.isArray(entries) || entries.length === 0) return null
+  return (
+    <ul className="dbw-cli-trace-plan">
+      {entries.map((entry, index) => {
+        const content = typeof entry === 'string' ? entry : (entry?.content ?? entry?.title ?? formatTraceValue(entry))
+        const status = typeof entry === 'object' && entry ? (entry.status ?? '') : ''
+        return <li key={index}><span className="dbw-cli-trace-plan-status">{String(status)}</span><span>{String(content)}</span></li>
+      })}
+    </ul>
+  )
+}
+
 /** Plugin-owned chat node: observation only, never an executable DSH tool card. */
 function DoubaoCliActivityNode({ node }) {
   const data = node?.data ?? {}
-  const tools = Array.isArray(data.tools) ? data.tools : []
   const [open, setOpen] = useState(true)
   const running = data.status === 'running'
   const [now, setNow] = useState(() => Date.now())
@@ -1630,6 +1716,7 @@ function DoubaoCliActivityNode({ node }) {
     : (Number.isFinite(data.durationMs) ? data.durationMs : Math.max(0, (Number(data.endedAt) || started) - started))
   const status = ['running', 'completed', 'failed', 'cancelled'].includes(data.status) ? data.status : 'completed'
   const duration = formatTraceDuration(elapsed)
+  const phases = useMemo(() => buildCliTracePhases(data, { now }), [data, now])
   return (
     <div className="dbw-cli-trace" data-status={status}>
       <button type="button" className="dbw-cli-trace-head" aria-expanded={open} onClick={() => setOpen(value => !value)}>
@@ -1643,27 +1730,55 @@ function DoubaoCliActivityNode({ node }) {
         <span className="dbw-cli-trace-chevron" aria-hidden="true">{open ? '收起' : '展开'}</span>
       </button>
       {open ? <div className="dbw-cli-trace-body">
-        {tools.length > 0 ? <ol className="dbw-cli-trace-list">
-          {tools.map(tool => {
-            const state = tool.status === 'completed' ? 'completed'
-              : tool.status === 'failed' ? 'failed'
-                : tool.status === 'pending' ? 'pending' : 'in_progress'
-            return <li key={tool.id} className="dbw-cli-trace-tool" data-status={state}>
-              <span className="dbw-cli-trace-tool-mark" aria-hidden="true">{state === 'completed' ? '✓' : state === 'failed' ? '!' : state === 'pending' ? '·' : <span className="dbw-cli-trace-spinner" />}</span>
-              <div className="dbw-cli-trace-tool-main">
-                <div className="dbw-cli-trace-tool-line">
-                  <span className="dbw-cli-trace-tool-name">{tool.title || 'CLI 工具活动'}</span>
-                  <span className="dbw-cli-trace-tool-state">{CLI_TOOL_STATUS_LABELS[tool.status] || '进行中'} · {CLI_TOOL_KIND_LABELS[tool.kind] || '工具'}</span>
+        <div className="dbw-cli-trace-phases">
+          {phases.map((phase, index) => {
+            if (phase.type === 'gap') return (
+              <div key={index} className="dbw-cli-trace-phase dbw-cli-trace-gap">
+                <span className="dbw-cli-trace-phase-mark" aria-hidden="true">…</span>
+                <div className="dbw-cli-trace-phase-main">
+                  <div className="dbw-cli-trace-tool-line"><strong>{phase.label}</strong><span className="dbw-cli-trace-tool-state">{formatTraceDuration(phase.durationMs)}</span></div>
+                  <div className="dbw-cli-trace-hint">CLI 没有返回这段过程的思考正文，仅记录到耗时。</div>
                 </div>
-                {tool.summary ? <code className="dbw-cli-trace-summary">{tool.summary}</code> : null}
               </div>
-            </li>
+            )
+            if (phase.type === 'thought') return (
+              <div key={index} className="dbw-cli-trace-phase dbw-cli-trace-thought">
+                <span className="dbw-cli-trace-phase-mark" aria-hidden="true">✎</span>
+                <div className="dbw-cli-trace-phase-main">
+                  <div className="dbw-cli-trace-tool-line"><strong>CLI 返回的思考正文</strong><span className="dbw-cli-trace-tool-state">{formatTraceDuration(phase.durationMs)}</span></div>
+                  <pre className="dbw-cli-trace-pre dbw-cli-trace-thought-text">{phase.text}</pre>
+                </div>
+              </div>
+            )
+            if (phase.type === 'plan') return (
+              <div key={index} className="dbw-cli-trace-phase dbw-cli-trace-plan-phase">
+                <span className="dbw-cli-trace-phase-mark" aria-hidden="true">☰</span>
+                <div className="dbw-cli-trace-phase-main">
+                  <div className="dbw-cli-trace-tool-line"><strong>CLI 计划更新</strong></div>
+                  <CliTracePlan entries={phase.entries} />
+                </div>
+              </div>
+            )
+            if (phase.type === 'tool') return <div key={index} className="dbw-cli-trace-phase"><CliTraceTool tool={phase.tool} now={now} running={running} /></div>
+            return (
+              <div key={index} className="dbw-cli-trace-phase dbw-cli-trace-answer" data-running={phase.running ? 'true' : undefined}>
+                <span className="dbw-cli-trace-phase-mark" aria-hidden="true">{phase.running ? <span className="dbw-cli-trace-spinner" /> : '✓'}</span>
+                <div className="dbw-cli-trace-phase-main">
+                  <div className="dbw-cli-trace-tool-line">
+                    <strong>{phase.label}</strong>
+                    <span className="dbw-cli-trace-tool-state">{formatTraceDuration(phase.durationMs)}{phase.chars > 0 ? ` · ${phase.chars} 字` : ''}</span>
+                  </div>
+                  <div className="dbw-cli-trace-hint">
+                    {phase.running
+                      ? (data.answer?.startedAt !== undefined ? '模型正在流式生成最终回答，正文显示在下方 DSH 消息中。' : '等待 CLI 上报思考、工具或回答；未上报的内容不会伪造。')
+                      : '最终回答正文由 DSH 原生消息显示，这里只记录阶段耗时。'}
+                  </div>
+                </div>
+              </div>
+            )
           })}
-        </ol> : <div className="dbw-cli-trace-waiting">
-          {running ? <span className="dbw-cli-trace-spinner" aria-hidden="true" /> : null}
-          <span>{running ? 'CLI 正在分析或准备下一步，尚未上报具体工具…' : '本轮 CLI 没有上报具体工具活动。'}</span>
-        </div>}
-        <p className="dbw-cli-trace-foot">这里显示 CLI 通过 ACP 上报的原生工具标题、状态与脱敏输入摘要，不是 DSH 工具调用或审批结果。未被模型/CLI 暴露的隐藏思考不会伪造；真实返回的思考仍显示在 DSH 推理区。</p>
+        </div>
+        <p className="dbw-cli-trace-foot">完整记录 CLI 通过 ACP 实际上报的思考正文、工具参数/结果/错误、每次状态变化与各阶段耗时。未上报的思考显示为“没有返回正文”，不会伪造；真实返回的思考也同时显示在 DSH 推理区。这是旁路观察，不是 DSH 工具调用或审批结果。</p>
       </div> : null}
     </div>
   )

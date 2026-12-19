@@ -9,7 +9,7 @@ POST 请求必须带 `Content-Type: application/json`，请求体是 JSON 对象
 ```json
 {
   "ok": true,
-  "version": "0.8.0",
+  "version": "0.9.0",
   "loggedIn": true,
   "account": {
     "uid": "1234567890",
@@ -50,7 +50,8 @@ POST 请求必须带 `Content-Type: application/json`，请求体是 JSON 对象
   `browserName` 可能为 `"Microsoft Edge"` 或 `"Google Chrome"`。
 - `models.source` ∈ `live | unavailable | none`。`live` 表示最近一次成功读取到豆包账号返回的实时目录；未登录为 `none`（0 个模型，不展示写死的备用列表）；读取失败为 `unavailable`（0 个模型并带 warning，或保留上次成功的 live 缓存并带 warning）。
 - `acp` 提供安装状态、模型数和登录状态。`autoApprove: false` 表示插件不无条件批准；工具由 DSH 执行器审批。`cli.nativeToolPolicy`（默认 `"allow"`）控制混合兼容：允许只读原生活动，需审批的原生写/执行请求仍拒绝；`"block"` 为仅桥接严格模式。`POST /cli/native-tools` 接受 `{policy:"allow"|"block"}` 并持久化。
-- CLI 原生工具活动另以只读插件记录 `plugin:dsh-doubao-work/cli-activity` 追加到当前实时 DSH 会话（`phase: begin|tool|finish`，同一 `traceId`）。记录只包含工具类别、标题、状态、耗时、白名单输入字段的脱敏摘要；不包含文件正文、输出正文或完整环境。它们不是 `tool/call`、不进入模型可见上下文；客户端自定义节点 `doubao-cli-activity` 将其投影为只读活动时间线。桥接 MCP 调用已由 DSH 工具卡表示，不重复写入该记录。
+- CLI 原生工具活动另以只读插件记录 `plugin:dsh-doubao-work/cli-activity`（v2）追加到当前实时 DSH 会话，同一 `traceId`：`phase: begin|thought|plan|tool|answer|finish`。`thought` 保留 CLI 实际通过 ACP `agent_thought_chunk` 返回的思考正文（按批缓冲，凭据脱敏）；`tool` 保留完整参数 `input`、输出 `output`、内容 `content`、位置、错误、其他上报字段、每次标题/类别/状态变化与逐工具耗时；`plan` 保留计划；`answer` 只记首个正文块时序；`finish` 记状态、总耗时与回答字数。字符串/结构有明示上限（单字符串/批 48,000 字符，结构 1,600 节点/240 键/8 层），不会静默截断；凭据字段及常见令牌模式脱敏，文件/命令/输出正文最多保留上述上限。它们不是 `tool/call`、不进入模型可见上下文；客户端自定义节点 `doubao-cli-activity` 投影为分阶段只读时间线。桥接 MCP 调用已由 DSH 工具卡表示，不重复写入。
+- Host 还会只读检查官方 CLI 本地主智能体 `trajectory.jsonl` 的当轮新追加记录，用当轮提示及 DSH 工具桥标记唯一关联（排除标题辅助调用），仅在本地原生调用数与 ACP 原生工具数相等时，将真实工具名、参数和结果经同样脱敏/截断后补入对应工具的 `local` 字段。本地轨迹 schema 没有 `reasoning`/`thinking` 字段；不把最终回答或工具输出当作思考，不读入其他会话/旧 turns，不修改 CLI 文件。歧义、数量不等或读取失败时跳过。该增强是尽力而为，不属于稳定公开 API。
 - CLI 文本流中的 `[Image](https://…png|jpg|webp|gif|avif…)` 规范为 Markdown 图片 `![Image](…)` 后交给 DSH；只转换 URL 路径为图片扩展（可带 `~` 变换后缀）的显式图片链接，不改写推理、工具调用、普通超链接或已存在的 `![]`。图片由浏览器从远程 HTTPS 地址加载。
 - `GET /cli` 返回 `cli` 与 `diagnostics`，扫码期间可带临时二维码；`GET /cli/pending` 仅提供审批请求。`POST /cli/login|cancel|refresh|logout` 控制官方登录；`POST /cli/permission` 接受 `{id,allow:boolean}`，每个请求只消费一次。旧 `POST /cli/mode` 返回 410，不再切换提示词工具模式。
 - `accounts` 列出网页账号；`POST /accounts/switch` 和 `POST /accounts/remove` 接受 `{uid}`。

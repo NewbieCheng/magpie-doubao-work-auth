@@ -1,24 +1,40 @@
 /**
- * Durable, clearly-labelled observation of tool activity inside the official
- * Doubao CLI agent loop. These records are never DSH tool calls and never enter
- * the model-visible session surface. They are read by our own conversation node.
+ * Durable, clearly-labelled observation of CLI-internal activity. Version 2
+ * records every ACP-reported phase: returned thought text, tool inputs/outputs
+ * and errors, each title/status transition, plan updates and measured phase
+ * timing. These records are never DSH tool calls and never enter the
+ * model-visible session surface.
  */
 import { randomUUID } from 'node:crypto'
 import {
   CLI_TRACE_RECORD, CLI_TRACE_VERSION, CLI_TOOL_KINDS, CLI_TOOL_STATUSES, foldCliTrace,
 } from './cli-trace-state.mjs'
+import {
+  defaultLocalTrajectoryRoot, readLocalTrajectoryTurn, snapshotLocalTrajectories,
+} from './cli-local-trajectory.mjs'
 
 const MAX_REDACTED = 320
+export const MAX_TRACE_TEXT = 48_000
+const MAX_TRACE_DEPTH = 8
+const MAX_TRACE_NODES = 1_600
+const MAX_TRACE_KEYS = 240
 const SUMMARY_FIELDS = Object.freeze([
   'command', 'cmd', 'script', 'shell', 'path', 'file_path', 'filePath', 'target_file',
   'pattern', 'glob', 'query', 'url', 'description', 'agent', 'subagent_type',
 ])
+const TOOL_FIELDS = Object.freeze([
+  'sessionUpdate', 'toolCallId', 'title', 'kind', 'status', 'rawInput', 'rawOutput',
+  'content', 'locations', 'error', 'rawError',
+])
+const SENSITIVE_KEY = /^(?:authorization|proxy-authorization|cookie|cookies|set-cookie|token|access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?token|auth[_-]?token|password|passwd|secret|client[_-]?secret|api[_-]?key|apikey|credential|credentials|private[_-]?key|x[_-]?signature|signature)$/i
 
-/** Best-effort redaction for model/tool-supplied command summaries before display/persistence. */
-export function redactTraceText(value, max = MAX_REDACTED) {
+/**
+ * Redact common credential forms while preserving the surrounding text and
+ * whitespace. This is used for returned thought bodies as well as tool data.
+ */
+export function redactSensitiveText(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return ''
   let out = String(value)
-  if (out.length > max * 8) out = `${out.slice(0, max * 8)}…`
   out = out
     .replace(/([?&](?:x-)?(?:signature|sig|token|access_token|api[_-]?key|authorization|auth|key|secret|expires)=)[^&#\s]+/gi, '$1[REDACTED]')
     .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{10,}/gi, '$1[REDACTED]')
@@ -26,10 +42,64 @@ export function redactTraceText(value, max = MAX_REDACTED) {
     .replace(/\b(?:sk|rk|pk)-(?:proj-)?[A-Za-z0-9_-]{14,}\b/g, '[REDACTED]')
     .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{18,}\b/g, '[REDACTED]')
     .replace(/\bgithub_pat_[A-Za-z0-9_]{18,}\b/g, '[REDACTED]')
+    // JSON / YAML / log-style `"token": "..."`, `password: ...`, `cookie=...`.
+    .replace(/(["']?(?:authorization|proxy-authorization|cookie|cookies|set-cookie|token|access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?token|auth[_-]?token|password|passwd|secret|client[_-]?secret|api[_-]?key|apikey|credential|credentials|private[_-]?key|x[_-]?signature|signature)["']?\s*[:=]\s*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s,;}]+)/gi, '$1[REDACTED]')
     .replace(/\b((?:[A-Z][A-Z0-9_]*)?(?:TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|APIKEY|ACCESS_KEY|AUTHORIZATION|CREDENTIALS?)\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s;&|]+)/gi, '$1[REDACTED]')
     .replace(/((?:--?|\/)(?:password|passwd|pwd|token|secret|api[-_]?key|authorization|auth|access[-_]?token|credentials?)(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s;&|]+)/gi, '$1[REDACTED]')
+  return out
+}
+
+/** Preserve whitespace/newlines for verbatim thought/tool bodies; truncate explicitly. */
+export function clipTraceText(value, max = MAX_TRACE_TEXT) {
+  const source = typeof value === 'string' ? value : String(value ?? '')
+  if (source.length <= max) return source
+  return `${source.slice(0, max)}\n…[已截断：保留 ${max.toLocaleString('en-US')} / ${source.length.toLocaleString('en-US')} 字符]`
+}
+
+/** Collapse a short single-line credential-safe title/command summary. */
+export function redactTraceText(value, max = MAX_REDACTED) {
+  if (typeof value !== 'string' && typeof value !== 'number') return ''
+  let out = redactSensitiveText(value)
+  if (out.length > max * 8) out = `${out.slice(0, max * 8)}…`
   out = out.replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
   return out.length > max ? `${out.slice(0, Math.max(1, max - 1))}…` : out
+}
+
+/**
+ * Structured sanitization for args/results/content. Unknown fields are kept,
+ * binary/large structures are bounded with explicit markers, and values under
+ * credential-looking keys are replaced without traversing their contents.
+ */
+export function sanitizeTraceValue(value, limits = {}) {
+  const maxText = limits.maxText ?? MAX_TRACE_TEXT
+  const maxNodes = limits.maxNodes ?? MAX_TRACE_NODES
+  const budget = { nodes: 0 }
+  const walk = (input, depth) => {
+    if (++budget.nodes > maxNodes) return '[trace limit: too many fields]'
+    if (typeof input === 'string') return clipTraceText(redactSensitiveText(input), maxText)
+    if (input === null || typeof input === 'boolean') return input
+    if (typeof input === 'number') return Number.isFinite(input) ? input : `[non-finite number: ${String(input)}]`
+    if (typeof input === 'bigint') return String(input)
+    if (typeof input !== 'object') return String(input)
+    if (depth >= MAX_TRACE_DEPTH) return '[trace limit: max depth]'
+    if (Array.isArray(input)) {
+      const out = []
+      const count = Math.min(input.length, MAX_TRACE_KEYS)
+      for (let i = 0; i < count; i += 1) out.push(walk(input[i], depth + 1))
+      if (input.length > count) out.push(`[trace limit: ${input.length - count} more items]`)
+      return out
+    }
+    const out = {}
+    const keys = Object.keys(input)
+    const count = Math.min(keys.length, MAX_TRACE_KEYS)
+    for (let i = 0; i < count; i += 1) {
+      const key = keys[i]
+      out[key] = SENSITIVE_KEY.test(key) ? '[REDACTED]' : walk(input[key], depth + 1)
+    }
+    if (keys.length > count) out['…'] = `[trace limit: ${keys.length - count} more keys]`
+    return out
+  }
+  return walk(value, 0)
 }
 
 function parseMaybeJson(value) {
@@ -39,10 +109,7 @@ function parseMaybeJson(value) {
   try { return JSON.parse(raw) } catch { return undefined }
 }
 
-/**
- * Extract only allowlisted input hints (commands, paths, patterns...). Raw file
- * contents, result bodies, environment dumps and unknown fields are not copied.
- */
+/** Short allowlisted hint for the collapsed row; the full input lives in tool.input. */
 export function summarizeToolInput(rawInput) {
   if (rawInput === undefined || rawInput === null) return undefined
   if (typeof rawInput === 'string') {
@@ -74,18 +141,34 @@ export function summarizeToolInput(rawInput) {
   return parts.length ? parts.join(' · ') : undefined
 }
 
-/** Convert an ACP tool notification into the small allowlisted observation delta. */
+/** Convert an ACP tool notification into an allowlisted full observation delta. */
 export function traceToolUpdate(update) {
   if (!update || (update.sessionUpdate !== 'tool_call' && update.sessionUpdate !== 'tool_call_update')) return undefined
   if (typeof update.toolCallId !== 'string' || !update.toolCallId.trim()) return undefined
   const tool = { id: update.toolCallId.trim().slice(0, 140) }
-  const title = redactTraceText(typeof update.title === 'string' ? update.title : '', 120)
+  const title = redactTraceText(typeof update.title === 'string' ? update.title : '', 160)
   if (title) tool.title = title
   if (CLI_TOOL_KINDS.includes(update.kind)) tool.kind = update.kind
   if (CLI_TOOL_STATUSES.includes(update.status)) tool.status = update.status
-  const summary = summarizeToolInput(update.rawInput)
-  if (summary) tool.summary = summary
-  return { id: tool.id, ...tool }
+  if (update.rawInput !== undefined) {
+    tool.input = sanitizeTraceValue(update.rawInput)
+    const summary = summarizeToolInput(update.rawInput)
+    if (summary) tool.summary = summary
+  }
+  if (update.rawOutput !== undefined) tool.output = sanitizeTraceValue(update.rawOutput)
+  if (update.content !== undefined) tool.content = sanitizeTraceValue(update.content)
+  if (update.locations !== undefined) tool.locations = sanitizeTraceValue(update.locations)
+  if (update.error !== undefined) tool.error = sanitizeTraceValue(update.error)
+  else if (update.rawError !== undefined) tool.error = sanitizeTraceValue(update.rawError)
+  const extra = {}
+  let hasExtra = false
+  for (const [key, value] of Object.entries(update)) {
+    if (TOOL_FIELDS.includes(key) || value === undefined) continue
+    extra[key] = sanitizeTraceValue(value)
+    hasExtra = true
+  }
+  if (hasExtra) tool.extra = extra
+  return tool
 }
 
 const NOOP_HANDLE = Object.freeze({ finish: async () => false })
@@ -101,10 +184,11 @@ async function defaultLoadAppender() {
 }
 
 export class CliTrace {
-  constructor({ ctx, logger = console, loadAppender = defaultLoadAppender } = {}) {
+  constructor({ ctx, logger = console, loadAppender = defaultLoadAppender, localTrajectoryRoot } = {}) {
     this.ctx = ctx
     this.logger = logger
     this.loadAppender = loadAppender
+    this.localRoot = localTrajectoryRoot === undefined ? defaultLocalTrajectoryRoot() : localTrajectoryRoot
     this.appendPluginRecord = undefined
     this.loading = undefined
     this.active = new Map()
@@ -148,11 +232,8 @@ export class CliTrace {
     }
   }
 
-  /**
-   * Open a card for a main CLI turn. All failures are observational only and
-   * return a no-op handle so they can never fail the model response.
-   */
-  async begin(sessionId, { model } = {}) {
+  /** Open a full trace card for a main CLI turn. Failures are observation-only. */
+  async begin(sessionId, { model, prompt, hasToolPolicy = false } = {}) {
     try {
       if (!sessionId) return NOOP_HANDLE
       if (!(await this.ready())) return NOOP_HANDLE
@@ -167,7 +248,15 @@ export class CliTrace {
       const seq = this.append(session, payload)
       if (typeof seq !== 'number') return NOOP_HANDLE
       const key = String(sessionId)
-      const active = { traceId, session, key, startedAt: at, finished: false, state: foldCliTrace(undefined, payload, { seq, time: at }) }
+      let localBaseline
+      try { localBaseline = this.localRoot ? snapshotLocalTrajectories(this.localRoot) : new Map() } catch { localBaseline = new Map() }
+      const active = {
+        traceId, session, key, startedAt: at, finished: false,
+        state: foldCliTrace(undefined, payload, { seq, time: at }),
+        thoughtBuffer: '', firstThoughtAt: undefined, lastThoughtAt: undefined,
+        answerStartedAt: undefined, lastAnswerAt: undefined, answerChars: 0,
+        localPrompt: typeof prompt === 'string' ? prompt : '', hasToolPolicy: Boolean(hasToolPolicy), localBaseline,
+      }
       this.active.set(key, active)
       return {
         update: event => this.onActivity(event),
@@ -179,22 +268,138 @@ export class CliTrace {
     }
   }
 
-  /** Called synchronously from AcpManager's per-tool observer. */
+  /** Append one folded state transition; identical or failed no-ops never break the turn. */
+  record(active, payload) {
+    const next = foldCliTrace(active.state, payload, { seq: active.state?.seq, time: payload.at })
+    if (next === active.state) return false
+    const seq = this.append(active.session, payload)
+    if (typeof seq !== 'number') return false
+    active.state = next
+    return true
+  }
+
+  flushThought(active) {
+    if (!active.thoughtBuffer) return false
+    const raw = active.thoughtBuffer
+    const at = active.lastThoughtAt ?? Date.now()
+    const startedAt = active.firstThoughtAt ?? at
+    active.thoughtBuffer = ''
+    active.firstThoughtAt = undefined
+    active.lastThoughtAt = undefined
+    const text = clipTraceText(redactSensitiveText(raw), MAX_TRACE_TEXT)
+    if (!text) return false
+    return this.record(active, {
+      version: CLI_TRACE_VERSION, traceId: active.traceId, phase: 'thought', at, startedAt, text,
+    })
+  }
+
+  handleThought(active, update) {
+    const piece = update?.content?.text
+    if (typeof piece !== 'string' || piece === '') return false
+    const at = Date.now()
+    if (!active.thoughtBuffer) active.firstThoughtAt = at
+    active.lastThoughtAt = at
+    active.thoughtBuffer += piece
+    // Large thought streams are split into explicit batches instead of an
+    // unbounded in-memory accumulation; the final flush happens on finish.
+    if (active.thoughtBuffer.length >= MAX_TRACE_TEXT * 2) return this.flushThought(active)
+    return false
+  }
+
+  handleAnswer(active, piece) {
+    if (typeof piece !== 'string' || piece === '') return false
+    const at = Date.now()
+    let changed = this.flushThought(active)
+    if (active.answerStartedAt === undefined) {
+      active.answerStartedAt = at
+      if (this.record(active, { version: CLI_TRACE_VERSION, traceId: active.traceId, phase: 'answer', at })) changed = true
+    }
+    active.lastAnswerAt = at
+    active.answerChars += piece.length
+    return changed
+  }
+
+  handlePlan(active, update) {
+    const raw = update?.entries ?? update?.plan?.entries
+    if (!Array.isArray(raw)) return false
+    this.flushThought(active)
+    const at = Date.now()
+    return this.record(active, {
+      version: CLI_TRACE_VERSION, traceId: active.traceId, phase: 'plan', at,
+      entries: sanitizeTraceValue(raw),
+    })
+  }
+
+  handleTool(active, update, origin) {
+    if (origin === 'bridge') return false
+    const tool = traceToolUpdate(update)
+    if (!tool) return false
+    this.flushThought(active)
+    const at = Date.now()
+    return this.record(active, { version: CLI_TRACE_VERSION, traceId: active.traceId, phase: 'tool', at, tool })
+  }
+
+  /**
+   * Add read-only details from the official CLI's own local trajectory to
+   * already-observed native CLI tools. This never creates a tool card of its
+   * own, never includes bridge calls and skips the whole enrichment when the
+   * local main-agent file cannot be matched unambiguously or call counts
+   * differ. That prevents showing one turn's arguments/result on another.
+   */
+  enrichFromLocalTrajectory(active) {
+    if (!this.localRoot || !active.localPrompt) return false
+    try {
+      const nativeTools = Array.isArray(active.state.tools) ? active.state.tools : []
+      if (nativeTools.length === 0) return false
+      const local = readLocalTrajectoryTurn({
+        root: this.localRoot, startedAt: active.startedAt, prompt: active.localPrompt,
+        hasToolPolicy: active.hasToolPolicy, baseline: active.localBaseline, now: Date.now(),
+      })
+      if (!local || local.calls.length !== nativeTools.length) return false
+      let changed = false
+      for (let i = 0; i < local.calls.length; i += 1) {
+        const call = local.calls[i]
+        const target = nativeTools[i]
+        const detail = {
+          name: call.name,
+          callId: call.id,
+          input: call.input,
+          ...(call.output === undefined ? {} : { output: call.output }),
+        }
+        if (this.record(active, {
+          version: CLI_TRACE_VERSION, traceId: active.traceId, phase: 'tool', at: Date.now(),
+          tool: { id: target.id, local: sanitizeTraceValue(detail) },
+        })) changed = true
+      }
+      return changed
+    } catch {
+      // Local CLI files are an unstable optional enhancement; the ACP trace
+      // already recorded the native tool and must finish normally on failure.
+      return false
+    }
+  }
+
+  /** Called synchronously from the per-turn observer wired through AcpManager. */
   onActivity(event) {
     try {
-      if (!event || event.origin === 'bridge') return false
+      if (!event) return false
       const active = this.active.get(String(event.sessionKey ?? ''))
       if (!active || active.finished) return false
-      const tool = traceToolUpdate(event.update)
-      if (!tool) return false
-      const at = Date.now()
-      const payload = { version: CLI_TRACE_VERSION, traceId: active.traceId, phase: 'tool', at, tool }
-      const next = foldCliTrace(active.state, payload, { seq: active.state?.seq, time: at })
-      if (next === active.state) return false
-      const seq = this.append(active.session, payload)
-      if (typeof seq !== 'number') return false
-      active.state = next
-      return true
+      const update = event.update
+      if (event.origin === 'bridge') return false
+      switch (update?.sessionUpdate) {
+        case 'tool_call':
+        case 'tool_call_update':
+          return this.handleTool(active, update, event.origin)
+        case 'agent_thought_chunk':
+          return this.handleThought(active, update)
+        case 'agent_message_chunk':
+          return this.handleAnswer(active, update?.content?.text)
+        case 'plan':
+          return this.handlePlan(active, update)
+        default:
+          return false
+      }
     } catch (error) {
       this.warn(error)
       return false
@@ -204,6 +409,8 @@ export class CliTrace {
   finish(active, details = {}) {
     try {
       if (!active || active.finished) return false
+      this.flushThought(active)
+      this.enrichFromLocalTrajectory(active)
       active.finished = true
       if (this.active.get(active.key) === active) this.active.delete(active.key)
       const at = Date.now()
@@ -211,13 +418,10 @@ export class CliTrace {
       const payload = {
         version: CLI_TRACE_VERSION, traceId: active.traceId, phase: 'finish', at, status,
         durationMs: Math.max(0, at - active.startedAt),
+        answerChars: active.answerChars,
+        ...(active.lastAnswerAt === undefined ? {} : { answerLastAt: active.lastAnswerAt }),
       }
-      const seq = this.append(active.session, payload)
-      if (typeof seq === 'number') {
-        active.state = foldCliTrace(active.state, payload, { seq, time: at })
-        return true
-      }
-      return false
+      return this.record(active, payload)
     } catch (error) {
       this.warn(error)
       return false

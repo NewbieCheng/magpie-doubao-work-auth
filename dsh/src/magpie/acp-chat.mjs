@@ -161,6 +161,7 @@ export async function chatAcp(deps, input, init = {}) {
         const update = params.update
         const event = update?.sessionUpdate
         const piece = update?.content?.text
+        try { deps.onTraceUpdate?.(update) } catch { /* observation must not affect the stream */ }
         if (event === 'config_option_update') {
           try { checkSelection(update, deps) } catch (error) { close(error) }
         } else if (event === 'agent_message_chunk' && piece) {

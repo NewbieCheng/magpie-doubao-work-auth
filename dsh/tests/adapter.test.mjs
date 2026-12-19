@@ -246,7 +246,7 @@ test('CLI stream embeds generated image links and opens/finishes one trace handl
     messages: [{ role: 'user', content: [{ type: 'text', text: '画只小狗' }] }],
   }
   const chunks = await Array.fromAsync(adapter.stream(options))
-  assert.deepEqual(begun, { sessionId: 'trace-session', meta: { model: model.name } })
+  assert.deepEqual(begun, { sessionId: 'trace-session', meta: { model: model.name, prompt: '画只小狗', hasToolPolicy: false } })
   assert.equal(typeof onTrace, 'function')
   onTrace({ sessionKey: 'trace-session', origin: 'native', update: { sessionUpdate: 'tool_call', toolCallId: 't', kind: 'search', status: 'in_progress' } })
   assert.equal(traceUpdates.length, 1)

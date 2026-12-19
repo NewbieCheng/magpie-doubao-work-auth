@@ -1262,3 +1262,58 @@
 @media (prefers-reduced-motion: reduce) {
   .dbw-cli-trace-spinner, .dbw-cli-trace[data-status="running"] .dbw-cli-trace-dot { animation: none; }
 }
+
+/* Full trace v2: chronological phases, returned thoughts and expandable tool data. */
+.dbw-cli-trace-phases { display: flex; flex-direction: column; gap: 11px; padding-top: 10px; }
+.dbw-cli-trace-phase { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.dbw-cli-trace-phase > .dbw-cli-trace-tool { flex: 1 1 auto; }
+.dbw-cli-trace-phase-mark {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 16px; height: 19px; color: var(--dbw-cli-text-3); font-size: 11px; line-height: 1;
+}
+.dbw-cli-trace-thought > .dbw-cli-trace-phase-mark { color: var(--dbw-cli-accent); }
+.dbw-cli-trace-gap > .dbw-cli-trace-phase-mark { letter-spacing: 1px; }
+.dbw-cli-trace-answer > .dbw-cli-trace-phase-mark { color: var(--dbw-cli-ok); }
+.dbw-cli-trace-phase-main { min-width: 0; flex: 1 1 auto; }
+.dbw-cli-trace-hint { margin-top: 2px; color: var(--dbw-cli-text-3); font-size: 11px; line-height: 1.55; }
+.dbw-cli-trace-thought-text {
+  max-height: 340px; overflow: auto; margin: 5px 0 0; padding: 8px 10px;
+  border-left: 2px solid color-mix(in srgb, var(--dbw-cli-accent) 55%, transparent);
+  border-radius: 0 7px 7px 0; background: color-mix(in srgb, var(--dbw-cli-accent) 6%, transparent);
+  color: var(--dbw-cli-text); font-family: inherit; font-size: 12.5px; line-height: 1.68;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.dbw-cli-trace .dbw-cli-trace-tool { display: block; padding: 0; }
+.dbw-cli-trace-tool-summary { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.dbw-cli-trace-tool-summary > .dbw-cli-trace-tool-main { flex: 1 1 auto; min-width: 0; }
+.dbw-cli-trace-detail-toggle {
+  flex: none; margin: 0; padding: 1px 5px; border: 0; border-radius: 4px; background: transparent;
+  color: var(--dbw-cli-accent); font: inherit; font-size: 10.5px; line-height: 1.5; cursor: pointer; white-space: nowrap;
+}
+.dbw-cli-trace-detail-toggle:hover { background: color-mix(in srgb, var(--dbw-cli-accent) 9%, transparent); }
+.dbw-cli-trace-detail-toggle:focus-visible { outline: 2px solid var(--dbw-cli-accent); outline-offset: 1px; }
+.dbw-cli-trace-detail {
+  display: flex; flex-direction: column; gap: 8px; margin: 7px 0 0 24px; padding: 1px 0 0;
+  border-left: 1px solid color-mix(in srgb, var(--dbw-cli-border) 75%, transparent); padding-left: 9px;
+}
+.dbw-cli-trace-data-label { color: var(--dbw-cli-text-2); font-size: 10.5px; font-weight: 600; letter-spacing: 0.01em; }
+.dbw-cli-trace-pre {
+  margin: 4px 0 0; padding: 7px 9px; max-height: 320px; overflow: auto;
+  border: 1px solid color-mix(in srgb, var(--dbw-cli-border) 65%, transparent);
+  border-radius: 6px; background: color-mix(in srgb, var(--dbw-cli-text) 4%, transparent);
+  color: var(--dbw-cli-text-2); font-family: var(--dbw-cli-mono); font-size: 11px; line-height: 1.55;
+  white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2;
+}
+.dbw-cli-trace-history { display: flex; flex-direction: column; gap: 4px; }
+.dbw-cli-trace-history-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; min-width: 0; color: var(--dbw-cli-text-2); font-size: 11px; }
+.dbw-cli-trace-history-time { color: var(--dbw-cli-text-3); font-family: var(--dbw-cli-mono); font-size: 10px; min-width: 52px; }
+.dbw-cli-trace-history-title { min-width: 0; color: var(--dbw-cli-text); overflow-wrap: anywhere; }
+.dbw-cli-trace-history-state { color: var(--dbw-cli-text-3); font-size: 10.5px; }
+.dbw-cli-trace-plan { list-style: none; display: flex; flex-direction: column; gap: 3px; margin: 4px 0 0; padding: 0; }
+.dbw-cli-trace-plan li { display: flex; align-items: baseline; gap: 7px; color: var(--dbw-cli-text-2); font-size: 11.5px; }
+.dbw-cli-trace-plan-status { flex: none; color: var(--dbw-cli-text-3); font-size: 10.5px; }
+.dbw-cli-trace-local-name {
+  display: inline-block; margin-top: 3px; padding: 0 5px; border-radius: 4px;
+  color: var(--dbw-cli-accent); background: color-mix(in srgb, var(--dbw-cli-accent) 8%, transparent);
+  font-family: var(--dbw-cli-mono); font-size: 10px; line-height: 1.6; overflow-wrap: anywhere;
+}

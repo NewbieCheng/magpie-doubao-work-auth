@@ -248,7 +248,15 @@ export function createDoubaoAdapterClass({ LlmAdapter, LlmError, chat, manager, 
           usageAccount = manager.acp.cli?.identity || 'cli'
           mark('启动 CLI 请求')
           if ((options.purpose ?? 'chat') === 'chat') {
-            try { traceHandle = await getTrace?.(options.sessionId, { model: model.name || model.id }) ?? null } catch { traceHandle = null }
+            try {
+              traceHandle = await getTrace?.(options.sessionId, {
+                model: model.name || model.id,
+                // In-memory only: used to locate this turn's CLI-local trajectory.
+                // Neither this prompt nor any trajectory path is appended to DSH.
+                prompt,
+                hasToolPolicy: Array.isArray(options.tools) && options.tools.length > 0,
+              }) ?? null
+            } catch { traceHandle = null }
           }
           response = await manager.acp.chat({
             model: options.model,

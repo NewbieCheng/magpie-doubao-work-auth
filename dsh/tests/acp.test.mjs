@@ -198,6 +198,19 @@ test('approval-exempt native read/search activity succeeds by default and aborts
   }
 })
 
+test('per-turn trace observer receives real ACP thought and answer chunks, not synthetic reasoning', async t => {
+  const observed = []
+  const acp = await runtime(t)
+  assert.equal(await run(acp, { prompt: 'hello', onTraceActivity: event => observed.push(event) }), '你好')
+  const types = observed.map(event => event.update?.sessionUpdate)
+  assert.ok(types.includes('agent_thought_chunk'))
+  assert.ok(types.includes('agent_message_chunk'))
+  assert.equal(observed.find(event => event.update?.sessionUpdate === 'agent_thought_chunk').update.content.text, '准备')
+  assert.equal(observed.filter(event => event.update?.sessionUpdate === 'agent_message_chunk').map(event => event.update.content.text).join(''), '你好')
+  assert.equal(types.includes('tool_call'), false)
+  assert.ok(observed.every(event => event.sessionKey === 's1'))
+})
+
 test('abort, reader cancellation and account reset release pending ACP requests', { timeout: 5000 }, async t => {
   const acp = await runtime(t)
   const controller = new AbortController()

@@ -2443,8 +2443,8 @@ var DesktopSession = class {
     }
     this.readyAt = Date.now();
   }
-  buildUrl(path, params = {}) {
-    const url = new URL(path, BASE);
+  buildUrl(path2, params = {}) {
+    const url = new URL(path2, BASE);
     if (url.origin !== BASE) throw new Error("\u8BF7\u6C42\u4E3B\u673A\u4E0D\u5339\u914D\u3002");
     const client = this.clientInfo;
     url.search = new URLSearchParams({
@@ -2468,8 +2468,8 @@ var DesktopSession = class {
     }).toString();
     return url;
   }
-  async request(path, body, signal, params = {}, extraHeaders = {}) {
-    const url = this.buildUrl(path, params);
+  async request(path2, body, signal, params = {}, extraHeaders = {}) {
+    const url = this.buildUrl(path2, params);
     const connectTimeoutMs = this.connectTimeoutMs ?? 6e4;
     const connectAbort = new AbortController();
     const connectTimer = setTimeout(
@@ -2509,8 +2509,8 @@ var DesktopSession = class {
     }
     return response;
   }
-  async json(path, body, signal, params) {
-    const response = await this.request(path, body, signal, params);
+  async json(path2, body, signal, params) {
+    const response = await this.request(path2, body, signal, params);
     const text2 = await response.text();
     let result;
     try {
@@ -2600,9 +2600,9 @@ var CLEANUP_MAX_RECORDS = 8;
 var CLEANUP_MAX_PAGES = 5;
 var CLEANUP_TIMEOUT_MS = 5e3;
 var CLEANUP_GIVE_UP_MS = 7 * 24 * 60 * 60 * 1e3;
-async function im(session, path, cmd, key, body, timeoutMs = 3e4) {
+async function im(session, path2, cmd, key, body, timeoutMs = 3e4) {
   const response = await session.request(
-    path,
+    path2,
     { cmd, sequence_id: randomUUID2(), channel: 2, version: "1", uplink_body: { [key]: body } },
     AbortSignal.timeout(timeoutMs),
     {},
@@ -2971,16 +2971,16 @@ var ConversationRegistry = class {
     const entries = [];
     const now = Date.now();
     for (const name2 of names) {
-      const path = join6(this.dir, name2);
+      const path2 = join6(this.dir, name2);
       if (/\.part$/.test(name2)) {
-        await unlink3(path).catch(() => {
+        await unlink3(path2).catch(() => {
         });
         continue;
       }
       if (!/^[a-f0-9]{32}\.json$/.test(name2)) continue;
       try {
-        const info = await stat(path);
-        entries.push({ path, mtime: info.mtimeMs });
+        const info = await stat(path2);
+        entries.push({ path: path2, mtime: info.mtimeMs });
       } catch {
       }
     }
@@ -3060,7 +3060,7 @@ function crc32(buffer) {
 }
 var hmac = (key, str) => createHmac("sha256", key).update(str, "utf8").digest();
 var sha256hex = (data) => createHash4("sha256").update(data).digest("hex");
-function signS3V4({ accessKeyId, secretAccessKey, sessionToken, method, host, path = "/", query = {}, body = Buffer.alloc(0), date = /* @__PURE__ */ new Date() }) {
+function signS3V4({ accessKeyId, secretAccessKey, sessionToken, method, host, path: path2 = "/", query = {}, body = Buffer.alloc(0), date = /* @__PURE__ */ new Date() }) {
   const amzDate = date.toISOString().replace(/[:-]|\.\d{3}/g, "");
   const shortDate = amzDate.slice(0, 8);
   const payloadHash = sha256hex(Buffer.isBuffer(body) ? body : Buffer.from(body ?? ""));
@@ -3070,7 +3070,7 @@ function signS3V4({ accessKeyId, secretAccessKey, sessionToken, method, host, pa
   const canonicalHeaders = names.map((k) => `${k}:${baseHeaders[k]}`).join("\n") + "\n";
   const signedHeaders = names.join(";");
   const canonicalQuery = Object.entries(query).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join("&");
-  const canonicalRequest = [method.toUpperCase(), path, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join("\n");
+  const canonicalRequest = [method.toUpperCase(), path2, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join("\n");
   const scope = `${shortDate}/${REGION}/${SERVICE}/aws4_request`;
   const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256hex(canonicalRequest)].join("\n");
   const kDate = hmac(`AWS4${secretAccessKey}`, shortDate);
@@ -3251,11 +3251,11 @@ async function loadImage(url, signal) {
     return { data, name: name2 };
   }
   const { readFile: readFile7 } = await import("node:fs/promises");
-  const path = text2.startsWith("file://") ? new URL(text2).pathname : text2;
+  const path2 = text2.startsWith("file://") ? new URL(text2).pathname : text2;
   try {
-    const data = await readFile7(path);
+    const data = await readFile7(path2);
     if (data.length > MAX_BYTES) throw new ProviderError("\u56FE\u7247\u8D85\u8FC7 20MB\u3002", 400, "image_too_large");
-    return { data, name: basename(path) || "image.png" };
+    return { data, name: basename(path2) || "image.png" };
   } catch (error) {
     if (error instanceof ProviderError) throw error;
     throw new ProviderError(`\u8BFB\u53D6\u672C\u5730\u56FE\u7247\u5931\u8D25\uFF1A${error.message}`, 400, "image_read_failed");
@@ -4875,11 +4875,11 @@ var AccountManager = class {
     const stale = { ok: false, error: "\u7F51\u9875\u8D26\u53F7\u5DF2\u5207\u6362\uFF0C\u8BF7\u5237\u65B0\u989D\u5EA6\u3002", code: "account_changed" };
     try {
       const session = await this.getSession();
-      const settle = async (path, body) => {
+      const settle = async (path2, body) => {
         for (let attempt = 0; attempt < 2; attempt += 1) {
           if (account !== this.account) return void 0;
           try {
-            return await session.json(path, body);
+            return await session.json(path2, body);
           } catch (error) {
             if (error?.signIn) throw error;
             if (attempt === 1) return void 0;
@@ -5235,7 +5235,7 @@ var AccountManager = class {
     };
     return {
       ok: true,
-      version: "0.8.0",
+      version: "0.9.0",
       channels: { ...this.settings.channels },
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
@@ -5272,8 +5272,8 @@ function findCli() {
     const data = process.env.XDG_DATA_HOME || join8(process.env.HOME || "", ".local/share");
     candidates.push(join8(data, "doubao_cli/app/current/doubao"));
   }
-  for (const path of candidates) {
-    if (path && existsSync(path)) return path;
+  for (const path2 of candidates) {
+    if (path2 && existsSync(path2)) return path2;
   }
   return void 0;
 }
@@ -5358,7 +5358,7 @@ var AcpClient = class {
     try {
       const info = await this.request("initialize", {
         protocolVersion: 1,
-        clientInfo: { name: "dsh-doubao-work", version: "0.8.0" },
+        clientInfo: { name: "dsh-doubao-work", version: "0.9.0" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
       }, START_TIMEOUT_MS);
       if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError("CLI \u63E1\u624B\u5931\u8D25\u6216\u534F\u8BAE\u7248\u672C\u4E0D\u517C\u5BB9\u3002", 502, "acp_protocol_error");
@@ -5743,6 +5743,10 @@ async function chatAcp(deps, input, init = {}) {
         const update = params.update;
         const event = update?.sessionUpdate;
         const piece = update?.content?.text;
+        try {
+          deps.onTraceUpdate?.(update);
+        } catch {
+        }
         if (event === "config_option_update") {
           try {
             checkSelection(update, deps);
@@ -6342,6 +6346,14 @@ var AcpManager = class {
         onSession: (id) => {
           turn.acpId = id;
         },
+        onTraceUpdate: (update) => {
+          const event = update?.sessionUpdate;
+          if (event === "tool_call" || event === "tool_call_update") return;
+          try {
+            onTraceActivity?.({ sessionKey, update });
+          } catch {
+          }
+        },
         onToolCall: (update) => {
           if (turn.signal.aborted) return;
           try {
@@ -6764,14 +6776,25 @@ import { randomUUID as randomUUID12 } from "node:crypto";
 
 // src/cli-trace-state.mjs
 var CLI_TRACE_RECORD = "plugin:dsh-doubao-work/cli-activity";
-var CLI_TRACE_VERSION = 1;
+var CLI_TRACE_VERSION = 2;
 var CLI_TRACE_MAX_TOOLS = 64;
+var CLI_TRACE_MAX_THOUGHTS = 512;
+var CLI_TRACE_MAX_PLANS = 64;
 var CLI_TOOL_KINDS = Object.freeze(["read", "search", "execute", "edit", "delete", "move", "fetch", "other"]);
 var CLI_TOOL_STATUSES = Object.freeze(["pending", "in_progress", "completed", "failed"]);
 var CLI_TRACE_STATUSES = Object.freeze(["completed", "failed", "cancelled"]);
-var text = (value, max) => typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
+var CLI_TOOL_DETAIL_KEYS = Object.freeze(["summary", "input", "output", "content", "locations", "extra", "error", "local"]);
+var text = (value, max) => typeof value === "string" ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+/g, " ").replace(/[ \t]+/g, " ").trim().slice(0, max) : "";
 function finite(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : void 0;
+}
+function sameTool(a, b) {
+  if (a === b) return true;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
 }
 function foldCliTrace(state, payload, meta = {}) {
   if (!payload || typeof payload !== "object") return state;
@@ -6785,46 +6808,269 @@ function foldCliTrace(state, payload, meta = {}) {
       model: text(payload.model, 90),
       startedAt: finite(payload.at) ?? eventAt,
       status: "running",
-      tools: []
+      tools: [],
+      thoughts: [],
+      plans: [],
+      answer: { chars: 0 }
     };
   }
-  if (!state || payload.phase !== "tool" && payload.phase !== "finish") return state;
-  if (payload.traceId !== state.traceId) return state;
+  if (!state || payload.traceId !== state.traceId) return state;
   if (payload.phase === "finish") {
     if (state.status !== "running") return state;
-    const at = finite(payload.at) ?? eventAt;
-    const durationMs = Math.max(0, finite(payload.durationMs) ?? at - state.startedAt);
+    const at2 = finite(payload.at) ?? eventAt;
+    const durationMs = Math.max(0, finite(payload.durationMs) ?? at2 - state.startedAt);
     return {
       ...state,
       status: CLI_TRACE_STATUSES.includes(payload.status) ? payload.status : "completed",
       endedAt: state.startedAt + durationMs,
-      durationMs
+      durationMs,
+      answer: {
+        ...state.answer ?? { chars: 0 },
+        ...finite(payload.answerLastAt) === void 0 ? {} : { lastAt: payload.answerLastAt },
+        chars: Number.isSafeInteger(payload.answerChars) && payload.answerChars >= 0 ? payload.answerChars : state.answer?.chars ?? 0
+      }
     };
   }
-  if (state.status !== "running" || !payload.tool || typeof payload.tool.id !== "string" || !payload.tool.id) return state;
+  if (state.status !== "running") return state;
+  if (payload.phase === "thought") {
+    if (typeof payload.text !== "string" || payload.text === "") return state;
+    if ((state.thoughts?.length ?? 0) >= CLI_TRACE_MAX_THOUGHTS) return state;
+    const at2 = finite(payload.at) ?? eventAt;
+    const startedAt = finite(payload.startedAt) ?? at2;
+    return {
+      ...state,
+      thoughts: [
+        ...state.thoughts ?? [],
+        { startedAt: Math.min(startedAt, at2), at: at2, text: payload.text }
+      ]
+    };
+  }
+  if (payload.phase === "plan") {
+    if (!Array.isArray(payload.entries) || (state.plans?.length ?? 0) >= CLI_TRACE_MAX_PLANS) return state;
+    const at2 = finite(payload.at) ?? eventAt;
+    return { ...state, plans: [...state.plans ?? [], { at: at2, entries: payload.entries }] };
+  }
+  if (payload.phase === "answer") {
+    if (finite(state.answer?.startedAt) !== void 0) return state;
+    const at2 = finite(payload.at) ?? eventAt;
+    return { ...state, answer: { ...state.answer ?? { chars: 0 }, startedAt: at2 } };
+  }
+  if (payload.phase !== "tool" || !payload.tool || typeof payload.tool.id !== "string" || !payload.tool.id) return state;
   const incoming = payload.tool;
   const id = text(incoming.id, 140);
   if (!id) return state;
   const index = state.tools.findIndex((tool) => tool.id === id);
   if (index < 0 && state.tools.length >= CLI_TRACE_MAX_TOOLS) return state;
-  const previous = index < 0 ? { id, title: "CLI \u5DE5\u5177\u6D3B\u52A8", kind: "other", status: "pending" } : state.tools[index];
+  const at = Math.max(0, finite(payload.at) ?? eventAt);
+  const previous = index < 0 ? {
+    id,
+    title: "CLI \u5DE5\u5177\u6D3B\u52A8",
+    kind: "other",
+    status: "pending",
+    startedAt: at,
+    updatedAt: at,
+    history: []
+  } : state.tools[index];
   const next = { ...previous };
-  const title = text(incoming.title, 120);
-  if (title) next.title = title;
-  if (CLI_TOOL_KINDS.includes(incoming.kind)) next.kind = incoming.kind;
-  if (CLI_TOOL_STATUSES.includes(incoming.status)) next.status = incoming.status;
-  if (typeof incoming.summary === "string") {
-    const summary = text(incoming.summary, 360);
-    if (summary) next.summary = summary;
-    else delete next.summary;
+  let changed = false;
+  const title = text(incoming.title, 160);
+  if (title && title !== next.title) {
+    next.title = title;
+    changed = true;
   }
-  if (index >= 0 && next.title === previous.title && next.kind === previous.kind && next.status === previous.status && next.summary === previous.summary) return state;
+  if (CLI_TOOL_KINDS.includes(incoming.kind) && incoming.kind !== next.kind) {
+    next.kind = incoming.kind;
+    changed = true;
+  }
+  if (CLI_TOOL_STATUSES.includes(incoming.status) && incoming.status !== previous.status) {
+    next.status = incoming.status;
+    changed = true;
+    if (incoming.status === "completed" || incoming.status === "failed") {
+      const started = next.startedAt ?? at;
+      next.endedAt = Math.max(started, at);
+      next.durationMs = Math.max(0, next.endedAt - started);
+    }
+  }
+  for (const key of CLI_TOOL_DETAIL_KEYS) {
+    if (!Object.hasOwn(incoming, key)) continue;
+    if (incoming[key] === void 0) continue;
+    if (key === "summary" && (typeof incoming[key] !== "string" || incoming[key] === "")) {
+      if (Object.hasOwn(next, "summary")) {
+        delete next.summary;
+        changed = true;
+      }
+      continue;
+    }
+    if (!sameTool(next[key], incoming[key])) {
+      next[key] = incoming[key];
+      changed = true;
+    }
+  }
+  if (!changed) return state;
+  next.updatedAt = Math.max(previous.updatedAt ?? 0, at);
+  const last = previous.history?.at(-1);
+  const stateChanged = !last || last.title !== next.title || last.kind !== next.kind || last.status !== next.status;
+  if (stateChanged) {
+    next.history = [...previous.history ?? [], { at, title: next.title, kind: next.kind, status: next.status }];
+  }
   const tools = index < 0 ? [...state.tools, next] : state.tools.map((tool, i) => i === index ? next : tool);
   return { ...state, tools };
 }
 
+// src/cli-local-trajectory.mjs
+import fs from "node:fs";
+import path from "node:path";
+var BRIDGE_POLICY_MARKER = "\u3010DSH \u5DE5\u5177\u6865\u3011";
+var TITLE_AUX_MARKER = "Generate the session title from this JSON";
+var MATCH_CLOCK_SKEW_MS = 5e3;
+var MAX_ASSIGNMENT_BYTES = 4 * 1024 * 1024;
+var MAX_TRAJECTORY_DELTA_BYTES = 16 * 1024 * 1024;
+function defaultLocalTrajectoryRoot(env = process.env, platform = process.platform) {
+  if (platform !== "win32" || !env?.LOCALAPPDATA) return void 0;
+  return path.join(env.LOCALAPPDATA, "doubao_cli", "agent_mode");
+}
+function safeDirectories(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  } catch {
+    return [];
+  }
+}
+function trajectoryFiles(root) {
+  const files = [];
+  if (!root) return files;
+  for (const workspaceId of safeDirectories(root)) {
+    const sessions = path.join(root, workspaceId, "workspace", ".sessions");
+    for (const sessionId of safeDirectories(sessions)) {
+      const agents = path.join(sessions, sessionId, "agents");
+      for (const agentId of safeDirectories(agents)) {
+        const system = path.join(agents, agentId, "system");
+        const trajectory = path.join(system, "trajectory.jsonl");
+        const assignment = path.join(system, "assignment.md");
+        if (fs.existsSync(trajectory) && fs.existsSync(assignment)) files.push({ trajectory, assignment, sessionId, agentId });
+      }
+    }
+  }
+  return files;
+}
+function snapshotLocalTrajectories(root) {
+  const sizes = /* @__PURE__ */ new Map();
+  for (const item of trajectoryFiles(root)) {
+    try {
+      sizes.set(item.trajectory, fs.statSync(item.trajectory).size);
+    } catch {
+    }
+  }
+  return sizes;
+}
+function parseArguments(raw) {
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (trimmed && (trimmed.startsWith("{") || trimmed.startsWith("["))) {
+      try {
+        return sanitizeTraceValue(JSON.parse(trimmed));
+      } catch {
+      }
+    }
+  }
+  return sanitizeTraceValue(raw);
+}
+function parseToolResult(record) {
+  const { role: _role, tool_call_id: _id, content, ...rest } = record;
+  let normalized = content;
+  if (typeof content === "string") {
+    const trimmed = content.trim();
+    if (trimmed.length <= MAX_TRAJECTORY_DELTA_BYTES && (trimmed.startsWith("{") || trimmed.startsWith("["))) {
+      try {
+        normalized = JSON.parse(trimmed);
+      } catch {
+        normalized = content;
+      }
+    }
+  }
+  const output = { content: sanitizeTraceValue(normalized) };
+  if (Object.keys(rest).length > 0) output.meta = sanitizeTraceValue(rest);
+  return output;
+}
+function isBridgeLocalCall(name2) {
+  const value = String(name2 || "").toLowerCase().replace(/^mcp__/, "");
+  return value.startsWith("dsh_tools__") || value.startsWith("dsh_tools_") || value.startsWith("dsh_tools.") || value.startsWith("dsh_tools/");
+}
+function parseLocalTrajectoryDelta(text2) {
+  const calls = [];
+  const byId = /* @__PURE__ */ new Map();
+  for (const line of String(text2).split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    let record;
+    try {
+      record = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (record?.role === "assistant" && Array.isArray(record.tool_calls)) {
+      for (const item of record.tool_calls) {
+        const id = typeof item?.id === "string" ? item.id.slice(0, 160) : "";
+        const name2 = redactTraceText(typeof item?.function?.name === "string" ? item.function.name : "", 120);
+        if (!id || !name2) continue;
+        const call = { id, name: name2, input: parseArguments(item.function.arguments) };
+        calls.push(call);
+        byId.set(id, call);
+      }
+    } else if (record?.role === "tool" && typeof record.tool_call_id === "string") {
+      const call = byId.get(record.tool_call_id);
+      if (call) call.output = parseToolResult(record);
+    }
+  }
+  return calls.filter((call) => !isBridgeLocalCall(call.name));
+}
+function readLocalTrajectoryTurn({
+  root,
+  startedAt,
+  prompt,
+  hasToolPolicy = false,
+  baseline = /* @__PURE__ */ new Map(),
+  now = Date.now()
+} = {}) {
+  if (!root || typeof prompt !== "string" || !prompt.trim()) return void 0;
+  const needle = prompt.replace(/\r\n/g, "\n").trim();
+  if (!needle) return void 0;
+  const candidates = [];
+  for (const item of trajectoryFiles(root)) {
+    try {
+      const stat2 = fs.statSync(item.assignment);
+      if (stat2.size > MAX_ASSIGNMENT_BYTES || stat2.mtimeMs < startedAt - MATCH_CLOCK_SKEW_MS || stat2.mtimeMs > now + MATCH_CLOCK_SKEW_MS) continue;
+      const assignment = fs.readFileSync(item.assignment, "utf8").replace(/\r\n/g, "\n");
+      if (assignment.includes(TITLE_AUX_MARKER)) continue;
+      if (hasToolPolicy && !assignment.includes(BRIDGE_POLICY_MARKER)) continue;
+      if (!assignment.includes(needle)) continue;
+      candidates.push(item);
+    } catch {
+    }
+  }
+  if (candidates.length !== 1) return void 0;
+  const matched = candidates[0];
+  try {
+    const stat2 = fs.statSync(matched.trajectory);
+    const previousSize = baseline.get(matched.trajectory) ?? 0;
+    const start = previousSize <= stat2.size ? previousSize : 0;
+    if (stat2.size > start + MAX_TRAJECTORY_DELTA_BYTES) return void 0;
+    const buffer = fs.readFileSync(matched.trajectory);
+    let delta = buffer.subarray(start).toString("utf8");
+    if (delta && !delta.endsWith("\n")) delta = delta.slice(0, Math.max(0, delta.lastIndexOf("\n") + 1));
+    const calls = parseLocalTrajectoryDelta(delta);
+    if (calls.length === 0) return void 0;
+    return { sessionId: matched.sessionId, calls, bytesRead: Buffer.byteLength(delta) };
+  } catch {
+    return void 0;
+  }
+}
+
 // src/cli-trace.js
 var MAX_REDACTED = 320;
+var MAX_TRACE_TEXT = 48e3;
+var MAX_TRACE_DEPTH = 8;
+var MAX_TRACE_NODES = 1600;
+var MAX_TRACE_KEYS = 240;
 var SUMMARY_FIELDS = Object.freeze([
   "command",
   "cmd",
@@ -6842,13 +7088,69 @@ var SUMMARY_FIELDS = Object.freeze([
   "agent",
   "subagent_type"
 ]);
-function redactTraceText(value, max = MAX_REDACTED) {
+var TOOL_FIELDS = Object.freeze([
+  "sessionUpdate",
+  "toolCallId",
+  "title",
+  "kind",
+  "status",
+  "rawInput",
+  "rawOutput",
+  "content",
+  "locations",
+  "error",
+  "rawError"
+]);
+var SENSITIVE_KEY = /^(?:authorization|proxy-authorization|cookie|cookies|set-cookie|token|access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?token|auth[_-]?token|password|passwd|secret|client[_-]?secret|api[_-]?key|apikey|credential|credentials|private[_-]?key|x[_-]?signature|signature)$/i;
+function redactSensitiveText(value) {
   if (typeof value !== "string" && typeof value !== "number") return "";
   let out = String(value);
+  out = out.replace(/([?&](?:x-)?(?:signature|sig|token|access_token|api[_-]?key|authorization|auth|key|secret|expires)=)[^&#\s]+/gi, "$1[REDACTED]").replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{10,}/gi, "$1[REDACTED]").replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, "[REDACTED]").replace(/\b(?:sk|rk|pk)-(?:proj-)?[A-Za-z0-9_-]{14,}\b/g, "[REDACTED]").replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{18,}\b/g, "[REDACTED]").replace(/\bgithub_pat_[A-Za-z0-9_]{18,}\b/g, "[REDACTED]").replace(/(["']?(?:authorization|proxy-authorization|cookie|cookies|set-cookie|token|access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?token|auth[_-]?token|password|passwd|secret|client[_-]?secret|api[_-]?key|apikey|credential|credentials|private[_-]?key|x[_-]?signature|signature)["']?\s*[:=]\s*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s,;}]+)/gi, "$1[REDACTED]").replace(/\b((?:[A-Z][A-Z0-9_]*)?(?:TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|APIKEY|ACCESS_KEY|AUTHORIZATION|CREDENTIALS?)\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s;&|]+)/gi, "$1[REDACTED]").replace(/((?:--?|\/)(?:password|passwd|pwd|token|secret|api[-_]?key|authorization|auth|access[-_]?token|credentials?)(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s;&|]+)/gi, "$1[REDACTED]");
+  return out;
+}
+function clipTraceText(value, max = MAX_TRACE_TEXT) {
+  const source = typeof value === "string" ? value : String(value ?? "");
+  if (source.length <= max) return source;
+  return `${source.slice(0, max)}
+\u2026[\u5DF2\u622A\u65AD\uFF1A\u4FDD\u7559 ${max.toLocaleString("en-US")} / ${source.length.toLocaleString("en-US")} \u5B57\u7B26]`;
+}
+function redactTraceText(value, max = MAX_REDACTED) {
+  if (typeof value !== "string" && typeof value !== "number") return "";
+  let out = redactSensitiveText(value);
   if (out.length > max * 8) out = `${out.slice(0, max * 8)}\u2026`;
-  out = out.replace(/([?&](?:x-)?(?:signature|sig|token|access_token|api[_-]?key|authorization|auth|key|secret|expires)=)[^&#\s]+/gi, "$1[REDACTED]").replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{10,}/gi, "$1[REDACTED]").replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, "[REDACTED]").replace(/\b(?:sk|rk|pk)-(?:proj-)?[A-Za-z0-9_-]{14,}\b/g, "[REDACTED]").replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{18,}\b/g, "[REDACTED]").replace(/\bgithub_pat_[A-Za-z0-9_]{18,}\b/g, "[REDACTED]").replace(/\b((?:[A-Z][A-Z0-9_]*)?(?:TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|APIKEY|ACCESS_KEY|AUTHORIZATION|CREDENTIALS?)\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s;&|]+)/gi, "$1[REDACTED]").replace(/((?:--?|\/)(?:password|passwd|pwd|token|secret|api[-_]?key|authorization|auth|access[-_]?token|credentials?)(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s;&|]+)/gi, "$1[REDACTED]");
   out = out.replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
   return out.length > max ? `${out.slice(0, Math.max(1, max - 1))}\u2026` : out;
+}
+function sanitizeTraceValue(value, limits = {}) {
+  const maxText = limits.maxText ?? MAX_TRACE_TEXT;
+  const maxNodes = limits.maxNodes ?? MAX_TRACE_NODES;
+  const budget = { nodes: 0 };
+  const walk = (input, depth) => {
+    if (++budget.nodes > maxNodes) return "[trace limit: too many fields]";
+    if (typeof input === "string") return clipTraceText(redactSensitiveText(input), maxText);
+    if (input === null || typeof input === "boolean") return input;
+    if (typeof input === "number") return Number.isFinite(input) ? input : `[non-finite number: ${String(input)}]`;
+    if (typeof input === "bigint") return String(input);
+    if (typeof input !== "object") return String(input);
+    if (depth >= MAX_TRACE_DEPTH) return "[trace limit: max depth]";
+    if (Array.isArray(input)) {
+      const out2 = [];
+      const count2 = Math.min(input.length, MAX_TRACE_KEYS);
+      for (let i = 0; i < count2; i += 1) out2.push(walk(input[i], depth + 1));
+      if (input.length > count2) out2.push(`[trace limit: ${input.length - count2} more items]`);
+      return out2;
+    }
+    const out = {};
+    const keys = Object.keys(input);
+    const count = Math.min(keys.length, MAX_TRACE_KEYS);
+    for (let i = 0; i < count; i += 1) {
+      const key = keys[i];
+      out[key] = SENSITIVE_KEY.test(key) ? "[REDACTED]" : walk(input[key], depth + 1);
+    }
+    if (keys.length > count) out["\u2026"] = `[trace limit: ${keys.length - count} more keys]`;
+    return out;
+  };
+  return walk(value, 0);
 }
 function parseMaybeJson(value) {
   if (typeof value !== "string") return value;
@@ -6895,13 +7197,29 @@ function traceToolUpdate(update) {
   if (!update || update.sessionUpdate !== "tool_call" && update.sessionUpdate !== "tool_call_update") return void 0;
   if (typeof update.toolCallId !== "string" || !update.toolCallId.trim()) return void 0;
   const tool = { id: update.toolCallId.trim().slice(0, 140) };
-  const title = redactTraceText(typeof update.title === "string" ? update.title : "", 120);
+  const title = redactTraceText(typeof update.title === "string" ? update.title : "", 160);
   if (title) tool.title = title;
   if (CLI_TOOL_KINDS.includes(update.kind)) tool.kind = update.kind;
   if (CLI_TOOL_STATUSES.includes(update.status)) tool.status = update.status;
-  const summary = summarizeToolInput(update.rawInput);
-  if (summary) tool.summary = summary;
-  return { id: tool.id, ...tool };
+  if (update.rawInput !== void 0) {
+    tool.input = sanitizeTraceValue(update.rawInput);
+    const summary = summarizeToolInput(update.rawInput);
+    if (summary) tool.summary = summary;
+  }
+  if (update.rawOutput !== void 0) tool.output = sanitizeTraceValue(update.rawOutput);
+  if (update.content !== void 0) tool.content = sanitizeTraceValue(update.content);
+  if (update.locations !== void 0) tool.locations = sanitizeTraceValue(update.locations);
+  if (update.error !== void 0) tool.error = sanitizeTraceValue(update.error);
+  else if (update.rawError !== void 0) tool.error = sanitizeTraceValue(update.rawError);
+  const extra = {};
+  let hasExtra = false;
+  for (const [key, value] of Object.entries(update)) {
+    if (TOOL_FIELDS.includes(key) || value === void 0) continue;
+    extra[key] = sanitizeTraceValue(value);
+    hasExtra = true;
+  }
+  if (hasExtra) tool.extra = extra;
+  return tool;
 }
 var NOOP_HANDLE = Object.freeze({ finish: async () => false });
 async function defaultLoadAppender() {
@@ -6915,10 +7233,11 @@ async function defaultLoadAppender() {
   return void 0;
 }
 var CliTrace = class {
-  constructor({ ctx, logger = console, loadAppender = defaultLoadAppender } = {}) {
+  constructor({ ctx, logger = console, loadAppender = defaultLoadAppender, localTrajectoryRoot } = {}) {
     this.ctx = ctx;
     this.logger = logger;
     this.loadAppender = loadAppender;
+    this.localRoot = localTrajectoryRoot === void 0 ? defaultLocalTrajectoryRoot() : localTrajectoryRoot;
     this.appendPluginRecord = void 0;
     this.loading = void 0;
     this.active = /* @__PURE__ */ new Map();
@@ -6957,11 +7276,8 @@ var CliTrace = class {
       return void 0;
     }
   }
-  /**
-   * Open a card for a main CLI turn. All failures are observational only and
-   * return a no-op handle so they can never fail the model response.
-   */
-  async begin(sessionId, { model } = {}) {
+  /** Open a full trace card for a main CLI turn. Failures are observation-only. */
+  async begin(sessionId, { model, prompt, hasToolPolicy = false } = {}) {
     try {
       if (!sessionId) return NOOP_HANDLE;
       if (!await this.ready()) return NOOP_HANDLE;
@@ -6980,7 +7296,29 @@ var CliTrace = class {
       const seq = this.append(session, payload);
       if (typeof seq !== "number") return NOOP_HANDLE;
       const key = String(sessionId);
-      const active2 = { traceId, session, key, startedAt: at, finished: false, state: foldCliTrace(void 0, payload, { seq, time: at }) };
+      let localBaseline;
+      try {
+        localBaseline = this.localRoot ? snapshotLocalTrajectories(this.localRoot) : /* @__PURE__ */ new Map();
+      } catch {
+        localBaseline = /* @__PURE__ */ new Map();
+      }
+      const active2 = {
+        traceId,
+        session,
+        key,
+        startedAt: at,
+        finished: false,
+        state: foldCliTrace(void 0, payload, { seq, time: at }),
+        thoughtBuffer: "",
+        firstThoughtAt: void 0,
+        lastThoughtAt: void 0,
+        answerStartedAt: void 0,
+        lastAnswerAt: void 0,
+        answerChars: 0,
+        localPrompt: typeof prompt === "string" ? prompt : "",
+        hasToolPolicy: Boolean(hasToolPolicy),
+        localBaseline
+      };
       this.active.set(key, active2);
       return {
         update: (event) => this.onActivity(event),
@@ -6991,22 +7329,142 @@ var CliTrace = class {
       return NOOP_HANDLE;
     }
   }
-  /** Called synchronously from AcpManager's per-tool observer. */
+  /** Append one folded state transition; identical or failed no-ops never break the turn. */
+  record(active2, payload) {
+    const next = foldCliTrace(active2.state, payload, { seq: active2.state?.seq, time: payload.at });
+    if (next === active2.state) return false;
+    const seq = this.append(active2.session, payload);
+    if (typeof seq !== "number") return false;
+    active2.state = next;
+    return true;
+  }
+  flushThought(active2) {
+    if (!active2.thoughtBuffer) return false;
+    const raw = active2.thoughtBuffer;
+    const at = active2.lastThoughtAt ?? Date.now();
+    const startedAt = active2.firstThoughtAt ?? at;
+    active2.thoughtBuffer = "";
+    active2.firstThoughtAt = void 0;
+    active2.lastThoughtAt = void 0;
+    const text2 = clipTraceText(redactSensitiveText(raw), MAX_TRACE_TEXT);
+    if (!text2) return false;
+    return this.record(active2, {
+      version: CLI_TRACE_VERSION,
+      traceId: active2.traceId,
+      phase: "thought",
+      at,
+      startedAt,
+      text: text2
+    });
+  }
+  handleThought(active2, update) {
+    const piece = update?.content?.text;
+    if (typeof piece !== "string" || piece === "") return false;
+    const at = Date.now();
+    if (!active2.thoughtBuffer) active2.firstThoughtAt = at;
+    active2.lastThoughtAt = at;
+    active2.thoughtBuffer += piece;
+    if (active2.thoughtBuffer.length >= MAX_TRACE_TEXT * 2) return this.flushThought(active2);
+    return false;
+  }
+  handleAnswer(active2, piece) {
+    if (typeof piece !== "string" || piece === "") return false;
+    const at = Date.now();
+    let changed = this.flushThought(active2);
+    if (active2.answerStartedAt === void 0) {
+      active2.answerStartedAt = at;
+      if (this.record(active2, { version: CLI_TRACE_VERSION, traceId: active2.traceId, phase: "answer", at })) changed = true;
+    }
+    active2.lastAnswerAt = at;
+    active2.answerChars += piece.length;
+    return changed;
+  }
+  handlePlan(active2, update) {
+    const raw = update?.entries ?? update?.plan?.entries;
+    if (!Array.isArray(raw)) return false;
+    this.flushThought(active2);
+    const at = Date.now();
+    return this.record(active2, {
+      version: CLI_TRACE_VERSION,
+      traceId: active2.traceId,
+      phase: "plan",
+      at,
+      entries: sanitizeTraceValue(raw)
+    });
+  }
+  handleTool(active2, update, origin) {
+    if (origin === "bridge") return false;
+    const tool = traceToolUpdate(update);
+    if (!tool) return false;
+    this.flushThought(active2);
+    const at = Date.now();
+    return this.record(active2, { version: CLI_TRACE_VERSION, traceId: active2.traceId, phase: "tool", at, tool });
+  }
+  /**
+   * Add read-only details from the official CLI's own local trajectory to
+   * already-observed native CLI tools. This never creates a tool card of its
+   * own, never includes bridge calls and skips the whole enrichment when the
+   * local main-agent file cannot be matched unambiguously or call counts
+   * differ. That prevents showing one turn's arguments/result on another.
+   */
+  enrichFromLocalTrajectory(active2) {
+    if (!this.localRoot || !active2.localPrompt) return false;
+    try {
+      const nativeTools = Array.isArray(active2.state.tools) ? active2.state.tools : [];
+      if (nativeTools.length === 0) return false;
+      const local = readLocalTrajectoryTurn({
+        root: this.localRoot,
+        startedAt: active2.startedAt,
+        prompt: active2.localPrompt,
+        hasToolPolicy: active2.hasToolPolicy,
+        baseline: active2.localBaseline,
+        now: Date.now()
+      });
+      if (!local || local.calls.length !== nativeTools.length) return false;
+      let changed = false;
+      for (let i = 0; i < local.calls.length; i += 1) {
+        const call = local.calls[i];
+        const target = nativeTools[i];
+        const detail = {
+          name: call.name,
+          callId: call.id,
+          input: call.input,
+          ...call.output === void 0 ? {} : { output: call.output }
+        };
+        if (this.record(active2, {
+          version: CLI_TRACE_VERSION,
+          traceId: active2.traceId,
+          phase: "tool",
+          at: Date.now(),
+          tool: { id: target.id, local: sanitizeTraceValue(detail) }
+        })) changed = true;
+      }
+      return changed;
+    } catch {
+      return false;
+    }
+  }
+  /** Called synchronously from the per-turn observer wired through AcpManager. */
   onActivity(event) {
     try {
-      if (!event || event.origin === "bridge") return false;
+      if (!event) return false;
       const active2 = this.active.get(String(event.sessionKey ?? ""));
       if (!active2 || active2.finished) return false;
-      const tool = traceToolUpdate(event.update);
-      if (!tool) return false;
-      const at = Date.now();
-      const payload = { version: CLI_TRACE_VERSION, traceId: active2.traceId, phase: "tool", at, tool };
-      const next = foldCliTrace(active2.state, payload, { seq: active2.state?.seq, time: at });
-      if (next === active2.state) return false;
-      const seq = this.append(active2.session, payload);
-      if (typeof seq !== "number") return false;
-      active2.state = next;
-      return true;
+      const update = event.update;
+      if (event.origin === "bridge") return false;
+      switch (update?.sessionUpdate) {
+        case "tool_call":
+        case "tool_call_update":
+          return this.handleTool(active2, update, event.origin);
+        case "agent_thought_chunk":
+          return this.handleThought(active2, update);
+        case "agent_message_chunk":
+          return this.handleAnswer(active2, update?.content?.text);
+        case "plan":
+          return this.handlePlan(active2, update);
+        default:
+          return false;
+      }
     } catch (error) {
       this.warn(error);
       return false;
@@ -7015,6 +7473,8 @@ var CliTrace = class {
   finish(active2, details = {}) {
     try {
       if (!active2 || active2.finished) return false;
+      this.flushThought(active2);
+      this.enrichFromLocalTrajectory(active2);
       active2.finished = true;
       if (this.active.get(active2.key) === active2) this.active.delete(active2.key);
       const at = Date.now();
@@ -7025,14 +7485,11 @@ var CliTrace = class {
         phase: "finish",
         at,
         status,
-        durationMs: Math.max(0, at - active2.startedAt)
+        durationMs: Math.max(0, at - active2.startedAt),
+        answerChars: active2.answerChars,
+        ...active2.lastAnswerAt === void 0 ? {} : { answerLastAt: active2.lastAnswerAt }
       };
-      const seq = this.append(active2.session, payload);
-      if (typeof seq === "number") {
-        active2.state = foldCliTrace(active2.state, payload, { seq, time: at });
-        return true;
-      }
-      return false;
+      return this.record(active2, payload);
     } catch (error) {
       this.warn(error);
       return false;
@@ -7687,7 +8144,13 @@ function createDoubaoAdapterClass({ LlmAdapter: LlmAdapter2, LlmError: LlmError2
           mark("\u542F\u52A8 CLI \u8BF7\u6C42");
           if ((options.purpose ?? "chat") === "chat") {
             try {
-              traceHandle = await getTrace?.(options.sessionId, { model: model.name || model.id }) ?? null;
+              traceHandle = await getTrace?.(options.sessionId, {
+                model: model.name || model.id,
+                // In-memory only: used to locate this turn's CLI-local trajectory.
+                // Neither this prompt nor any trajectory path is appended to DSH.
+                prompt,
+                hasToolPolicy: Array.isArray(options.tools) && options.tools.length > 0
+              }) ?? null;
             } catch {
               traceHandle = null;
             }

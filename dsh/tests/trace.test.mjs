@@ -1,68 +1,187 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CLI_TRACE_RECORD, foldCliTrace,
+  CLI_TRACE_RECORD, buildCliTracePhases, foldCliTrace,
 } from '../src/cli-trace-state.mjs'
 import {
-  CliTrace, redactTraceText, summarizeToolInput, traceToolUpdate,
+  CliTrace, MAX_TRACE_TEXT, clipTraceText, redactSensitiveText, redactTraceText,
+  sanitizeTraceValue, summarizeToolInput, traceToolUpdate,
 } from '../src/cli-trace.js'
 
-test('trace summaries redact credentials and copy only allowlisted input hints', () => {
-  const command = 'curl "https://x.test/a?x-signature=secretSig&q=ok" -H "Authorization: Bearer abcdefghijklmnop" --token supersecret'
-  const redacted = redactTraceText(command, 500)
-  assert.doesNotMatch(redacted, /secretSig|abcdefghijklmnop|supersecret/)
-  assert.match(redacted, /\[REDACTED\]/)
-  assert.doesNotMatch(redactTraceText('sk-1234567890abcdefghijklmnop'), /1234567890/)
-  const summary = summarizeToolInput({
-    command: 'git status --short', path: 'src/a.js', content: 'PRIVATE FILE BODY',
-    env: { TOKEN: 'also-secret' },
+test('trace text redaction covers headers, token prefixes, JSON/log fields and URL signatures', () => {
+  const raw = [
+    'curl "https://x.test/a?x-signature=secretSig&q=ok"',
+    '-H "Authorization: Bearer abcdefghijklmnop"',
+    '--token supersecret',
+    'PASSWORD="two words"',
+    '{"refresh_token":"jsonSecretValue","note":"keep this"}',
+    'cookie=abc123; api_key: value456',
+    'ghp_' + '123456789012345678901234567890123456',
+    'sk-' + '1234567890abcdefghijklmnop',
+  ].join('\n')
+  const redacted = redactSensitiveText(raw)
+  for (const secret of ['secretSig', 'abcdefghijklmnop', 'supersecret', 'two words', 'jsonSecretValue', 'abc123', 'value456', 'ghp_1234567890', 'sk-1234567890']) {
+    assert.doesNotMatch(redacted, new RegExp(secret.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  }
+  assert.match(redacted, /note":"keep this/)
+  assert.equal(redactTraceText('  hello\n\tworld  ', 100), 'hello world')
+})
+
+test('trace clipping and structured sanitization keep unknown fields but bound huge/deep values explicitly', () => {
+  const clipped = clipTraceText('x'.repeat(MAX_TRACE_TEXT + 123), MAX_TRACE_TEXT)
+  assert.match(clipped, /已截断：保留 48,000 \/ 48,123 字符/)
+  const sanitized = sanitizeTraceValue({
+    command: 'git status --short', content: 'FULL FILE BODY', nested: { keep: [1, true, null] },
+    password: 'no-copy', nested_token: 'also-no-copy', deep: { a: { b: { c: { d: { e: { f: { g: { h: 1 } } } } } } } },
   })
-  assert.equal(summary, 'git status --short · src/a.js')
-  assert.doesNotMatch(summary, /PRIVATE|also-secret/)
-  assert.equal(summarizeToolInput({ content: 'PRIVATE FILE BODY' }), undefined)
+  assert.equal(sanitized.command, 'git status --short')
+  assert.equal(sanitized.content, 'FULL FILE BODY')
+  assert.deepEqual(sanitized.nested, { keep: [1, true, null] })
+  assert.equal(sanitized.password, '[REDACTED]')
+  assert.equal(sanitized.nested_token, 'also-no-copy')
+  assert.match(JSON.stringify(sanitized.deep), /max depth/)
+  assert.equal(summarizeToolInput({ command: 'git status --short', path: 'src/a.js', content: 'PRIVATE' }), 'git status --short · src/a.js')
+  assert.equal(summarizeToolInput({ content: 'not shown in compact hint' }), undefined)
   assert.equal(summarizeToolInput('{"pattern":"TODO"}'), 'TODO')
-  const hint = traceToolUpdate({
-    sessionUpdate: 'tool_call', toolCallId: 'call-1', title: '搜索相关工具',
-    kind: 'search', status: 'in_progress', rawInput: { pattern: 'TODO', password: 'no-copy' },
-  })
-  assert.deepEqual(hint, { id: 'call-1', title: '搜索相关工具', kind: 'search', status: 'in_progress', summary: 'TODO' })
-  assert.deepEqual(traceToolUpdate({
-    sessionUpdate: 'tool_call_update', toolCallId: 'call-1', status: 'completed',
-  }), { id: 'call-1', status: 'completed' })
+})
+
+test('traceToolUpdate preserves full args/results/content/unknown fields and redacts credentials', () => {
+  const update = {
+    sessionUpdate: 'tool_call', toolCallId: 'call-1', title: '搜索相关工具 Authorization: Bearer abcdefghijklmnop',
+    kind: 'search', status: 'in_progress',
+    rawInput: { command: 'rg TODO src', path: 'src/a.js', pattern: 'TODO', content: 'full input body', password: 'no-copy' },
+    rawOutput: { stdout: 'full output body', token: 'no-copy-output' },
+    content: [{ type: 'text', text: 'full content body' }],
+    locations: [{ path: 'src/a.js', line: 7 }],
+    customField: { keep: true, secret: 'no-copy-extra' },
+  }
+  const hint = traceToolUpdate(update)
+  assert.equal(hint.id, 'call-1')
+  assert.equal(hint.kind, 'search')
+  assert.equal(hint.status, 'in_progress')
+  assert.doesNotMatch(hint.title, /abcdefghijklmnop/)
+  assert.match(hint.title, /搜索相关工具/)
+  assert.equal(hint.summary, 'rg TODO src · src/a.js')
+  assert.equal(hint.input.content, 'full input body')
+  assert.equal(hint.input.password, '[REDACTED]')
+  assert.equal(hint.output.stdout, 'full output body')
+  assert.equal(hint.output.token, '[REDACTED]')
+  assert.equal(hint.content[0].text, 'full content body')
+  assert.deepEqual(hint.locations, [{ path: 'src/a.js', line: 7 }])
+  assert.deepEqual(hint.extra, { customField: { keep: true, secret: '[REDACTED]' } })
+  assert.deepEqual(traceToolUpdate({ sessionUpdate: 'tool_call_update', toolCallId: 'call-1', status: 'completed' }), { id: 'call-1', status: 'completed' })
   assert.equal(traceToolUpdate({ sessionUpdate: 'agent_thought_chunk' }), undefined)
 })
 
-test('trace projection merges tool updates into one card and finishes once', () => {
-  let state = foldCliTrace(undefined, { phase: 'begin', traceId: 't1', model: 'flash', at: 1000 }, { seq: 10, time: 1000 })
-  assert.equal(state.status, 'running')
-  assert.equal(state.startedAt, 1000)
+function seeded(tools = []) {
+  const events = [
+    { phase: 'begin', traceId: 'trace-1', model: 'DeepSeek CLI', at: 1000 },
+    ...tools,
+  ]
+  let state
+  for (const [index, payload] of events.entries()) state = foldCliTrace(state, payload, { seq: 10 + index, time: payload.at })
+  return state
+}
+
+test('fold keeps every tool transition, complete input/output and duration; thoughts/plans/answer/finish fold too', () => {
+  let state = seeded([{
+    phase: 'tool', traceId: 'trace-1', at: 1100,
+    tool: {
+      id: 'c1', title: '正在获取精确时间', kind: 'other', status: 'in_progress',
+      input: { timezone: 'Asia/Shanghai', note: 'full argument' }, summary: 'Asia/Shanghai',
+    },
+  }])
+  assert.deepEqual(state.thoughts, [])
+  assert.deepEqual(state.plans, [])
   state = foldCliTrace(state, {
-    phase: 'tool', traceId: 't1', at: 1100,
-    tool: { id: 'a', title: '搜索相关工具', kind: 'search', status: 'in_progress', summary: 'glob *.js' },
-  }, { seq: 11, time: 1100 })
-  state = foldCliTrace(state, {
-    phase: 'tool', traceId: 't1', at: 1800, tool: { id: 'a', status: 'completed' },
-  }, { seq: 12, time: 1800 })
+    phase: 'tool', traceId: 'trace-1', at: 1188,
+    tool: { id: 'c1', title: '已获取精确时间', status: 'completed', output: { now: '2026-12-19T10:12:55+08:00' } },
+  }, { seq: 12, time: 1188 })
   assert.equal(state.tools.length, 1)
-  assert.deepEqual(state.tools[0], { id: 'a', title: '搜索相关工具', kind: 'search', status: 'completed', summary: 'glob *.js' })
-  state = foldCliTrace(state, { phase: 'finish', traceId: 't1', status: 'completed', at: 2500, durationMs: 1500 }, { seq: 13, time: 2500 })
+  assert.equal(state.tools[0].startedAt, 1100)
+  assert.equal(state.tools[0].endedAt, 1188)
+  assert.equal(state.tools[0].durationMs, 88)
+  assert.equal(state.tools[0].title, '已获取精确时间')
+  assert.deepEqual(state.tools[0].input, { timezone: 'Asia/Shanghai', note: 'full argument' })
+  assert.deepEqual(state.tools[0].output, { now: '2026-12-19T10:12:55+08:00' })
+  assert.equal(state.tools[0].history.length, 2)
+  assert.deepEqual(state.tools[0].history.map(item => [item.at, item.title, item.status]), [
+    [1100, '正在获取精确时间', 'in_progress'], [1188, '已获取精确时间', 'completed'],
+  ])
+  const duplicate = foldCliTrace(state, {
+    phase: 'tool', traceId: 'trace-1', at: 1188, tool: { id: 'c1', title: '已获取精确时间', status: 'completed' },
+  }, { seq: 13, time: 1188 })
+  assert.equal(duplicate, state)
+  state = foldCliTrace(state, { phase: 'thought', traceId: 'trace-1', at: 1300, startedAt: 1200, text: '第一步\n第二步' }, { seq: 14, time: 1300 })
+  assert.deepEqual(state.thoughts, [{ startedAt: 1200, at: 1300, text: '第一步\n第二步' }])
+  state = foldCliTrace(state, { phase: 'plan', traceId: 'trace-1', at: 1350, entries: [{ content: '核对时间', status: 'completed' }] }, { seq: 15, time: 1350 })
+  assert.equal(state.plans.length, 1)
+  state = foldCliTrace(state, { phase: 'answer', traceId: 'trace-1', at: 1400 }, { seq: 16, time: 1400 })
+  assert.equal(state.answer.startedAt, 1400)
+  const conflict = foldCliTrace(state, { phase: 'thought', traceId: 'other', text: 'wrong trace' }, { seq: 17 })
+  assert.equal(conflict, state)
+  state = foldCliTrace(state, { phase: 'finish', traceId: 'trace-1', status: 'completed', at: 2400, durationMs: 1400, answerChars: 46, answerLastAt: 2390 }, { seq: 18, time: 2400 })
   assert.equal(state.status, 'completed')
-  assert.equal(state.durationMs, 1500)
-  assert.equal(foldCliTrace(state, { phase: 'finish', traceId: 't1', status: 'failed', at: 9999 }, { seq: 14 }).status, 'completed')
-  assert.equal(state.seq, 10)
+  assert.equal(state.durationMs, 1400)
+  assert.equal(state.endedAt, 2400)
+  assert.equal(state.answer.chars, 46)
+  assert.equal(state.answer.lastAt, 2390)
+  assert.equal(foldCliTrace(state, { phase: 'finish', traceId: 'trace-1', status: 'failed', at: 9999 }, { seq: 19 }).status, 'completed')
   assert.equal(foldCliTrace(undefined, { phase: 'tool', traceId: 'late' }, { seq: 2 }), undefined)
-  assert.equal(foldCliTrace(state, { phase: 'tool', traceId: 'other' }, { seq: 15 }), state)
-  state = foldCliTrace({ ...state, status: 'running' }, { phase: 'tool', traceId: 't1', tool: { id: 'b', kind: 'execute', status: 'pending' } }, { seq: 16 })
-  assert.equal(state.tools[1].kind, 'execute')
 })
 
-test('CliTrace records native updates only for the bound turn, skips bridge calls, and degrades safely', async () => {
+test('version-1 tool-only records still project with inferred durations and phase timing', () => {
+  const base = 1797646359690
+  let state = foldCliTrace(undefined, { version: 1, phase: 'begin', traceId: 'v1', at: base }, { seq: 18, time: base })
+  state = foldCliTrace(state, { version: 1, phase: 'tool', traceId: 'v1', at: base + 15967, tool: { id: 't', title: '正在获取精确时间', kind: 'other', status: 'in_progress' } }, { seq: 19, time: base + 15967 })
+  state = foldCliTrace(state, { version: 1, phase: 'tool', traceId: 'v1', at: base + 16055, tool: { id: 't', title: '已获取精确时间', kind: 'other', status: 'completed' } }, { seq: 20, time: base + 16055 })
+  state = foldCliTrace(state, { version: 1, phase: 'finish', traceId: 'v1', status: 'completed', at: base + 19351, durationMs: 19351 }, { seq: 22, time: base + 19351 })
+  const phases = buildCliTracePhases(state)
+  assert.deepEqual(phases.map(phase => [phase.type, phase.durationMs]), [['gap', 15967], ['tool', 88], ['answer', 3296]])
+  assert.equal(phases[0].label, '分析与规划')
+  assert.equal(phases[0].missingText, true)
+  assert.equal(phases[1].tool.title, '已获取精确时间')
+  assert.equal(phases[1].tool.history.length, 2)
+  assert.equal(phases[2].chars, 0)
+  assert.equal(phases.reduce((sum, phase) => sum + phase.durationMs, 0), 19351)
+})
+
+test('phase builder interleaves real thoughts and gaps, plans, tools, final answer and running tail', () => {
+  const base = 10_000
+  let state = seeded([])
+  assert.ok(state)
+  state = { ...state, startedAt: base }
+  state = foldCliTrace(state, { phase: 'thought', traceId: 'trace-1', at: base + 300, startedAt: base + 100, text: '真实返回的思考' }, { seq: 30, time: base + 300 })
+  state = foldCliTrace(state, { phase: 'plan', traceId: 'trace-1', at: base + 350, entries: [{ content: '执行工具', status: 'pending' }] }, { seq: 31, time: base + 350 })
+  state = foldCliTrace(state, { phase: 'tool', traceId: 'trace-1', at: base + 500, tool: { id: 't', title: '读取文件', kind: 'read', status: 'in_progress' } }, { seq: 32, time: base + 500 })
+  state = foldCliTrace(state, { phase: 'tool', traceId: 'trace-1', at: base + 700, tool: { id: 't', status: 'completed', output: { ok: true } } }, { seq: 33, time: base + 700 })
+  state = foldCliTrace(state, { phase: 'answer', traceId: 'trace-1', at: base + 800 }, { seq: 34, time: base + 800 })
+  state = foldCliTrace(state, { phase: 'finish', traceId: 'trace-1', at: base + 1000, status: 'completed', durationMs: 1000, answerChars: 12 }, { seq: 35, time: base + 1000 })
+  let phases = buildCliTracePhases(state)
+  assert.deepEqual(phases.map(phase => phase.type), ['gap', 'thought', 'plan', 'gap', 'tool', 'answer'])
+  assert.deepEqual(phases.map(phase => phase.durationMs === undefined ? null : phase.durationMs), [100, 200, null, 150, 200, 300])
+  assert.equal(phases[1].text, '真实返回的思考')
+  assert.equal(phases[2].entries[0].content, '执行工具')
+  assert.equal(phases[5].chars, 12)
+  // Gaps shorter than the 100ms display threshold are intentionally omitted.
+  assert.equal(phases.reduce((sum, phase) => sum + (phase.durationMs ?? 0), 0), 950)
+  const live = { ...state, status: 'running', endedAt: undefined, durationMs: undefined, answer: { chars: 0 } }
+  phases = buildCliTracePhases(live, { now: base + 1400 })
+  assert.equal(phases.at(-1).type, 'answer')
+  assert.equal(phases.at(-1).running, true)
+  assert.equal(phases.at(-1).label, 'CLI 正在分析/处理中')
+  // The live tail starts after the last observed tool ended (+700ms) and
+  // covers everything up to the caller's clock (+1400ms).
+  assert.equal(phases.at(-1).durationMs, 700)
+})
+
+test('CliTrace records thoughts verbatim (redacted), every tool transition, answer and finish only for bound turn', async () => {
   const records = []
   let seq = 100
   const session = { id: 'session-one' }
   const ctx = { get: name => name === 'sessions' ? { get: id => id === 'session-one' ? session : undefined } : undefined }
   const trace = new CliTrace({
-    ctx, logger: { warn: () => { throw new Error('unexpected warning') } },
+    ctx, localTrajectoryRoot: null, logger: { warn: () => { throw new Error('unexpected warning') } },
     loadAppender: async () => (target, type, data) => {
       assert.equal(target, session)
       assert.equal(type, CLI_TRACE_RECORD)
@@ -73,42 +192,73 @@ test('CliTrace records native updates only for the bound turn, skips bridge call
   })
   const handle = await trace.begin('session-one', { model: 'DeepSeek CLI' })
   assert.equal(records.length, 1)
-  assert.equal(records[0].phase, 'begin')
+  assert.equal(records[0].version, 2)
   assert.equal(records[0].model, 'DeepSeek CLI')
+  const update = (patch, extra = {}) => handle.update({ sessionKey: 'session-one', ...extra, update: patch })
   assert.equal(handle.update({ sessionKey: 'session-one', origin: 'bridge', update: {
     sessionUpdate: 'tool_call', toolCallId: 'bridge', title: 'dsh_tools / edit', kind: 'other', status: 'pending',
   } }), false)
   assert.equal(handle.update({ sessionKey: 'other-session', update: {
     sessionUpdate: 'tool_call', toolCallId: 'x', title: 'Read', kind: 'read', status: 'in_progress',
   } }), false)
-  assert.equal(handle.update({ sessionKey: 'session-one', origin: 'native', update: {
-    sessionUpdate: 'tool_call', toolCallId: 'native-1', title: '搜索相关工具', kind: 'search',
-    status: 'in_progress', rawInput: { pattern: 'foo', content: 'not persisted' },
-  } }), true)
-  assert.equal(handle.update({ sessionKey: 'session-one', origin: 'native', update: {
-    sessionUpdate: 'tool_call_update', toolCallId: 'native-1', status: 'completed',
-  } }), true)
-  // A repeated no-op snapshot must not add another log record.
-  assert.equal(handle.update({ sessionKey: 'session-one', origin: 'native', update: {
-    sessionUpdate: 'tool_call_update', toolCallId: 'native-1', status: 'completed',
-  } }), false)
+  // Real returned thought stays verbatim except explicit credential redaction;
+  // it is buffered until the next visible event so it does not add one session
+  // record per tiny token chunk.
+  assert.equal(update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '先核对时区。\nHeader: Bearer abcdefghijklmnop\n' } }), false)
+  assert.equal(records.length, 1)
+  assert.equal(update({
+    sessionUpdate: 'plan', entries: [{ content: '获取当前时间', status: 'in_progress', priority: 'high' }],
+  }), true)
+  assert.deepEqual(records.map(record => record.phase), ['begin', 'thought', 'plan'])
+  assert.match(records[1].text, /^先核对时区。\nHeader: Bearer \[REDACTED\]\n$/)
+  assert.equal(update({
+    sessionUpdate: 'tool_call', toolCallId: 'native-1', title: '正在获取精确时间', kind: 'other', status: 'in_progress',
+    rawInput: { timezone: 'Asia/Shanghai', password: 'no-copy', content: 'full native arg body' }, rawOutput: { early: true },
+  }, { origin: 'native' }), true)
+  assert.equal(update({
+    sessionUpdate: 'tool_call_update', toolCallId: 'native-1', title: '已获取精确时间', status: 'completed',
+    rawOutput: { now: '2026-12-19T10:12:55+08:00', token: 'no-copy-output' },
+    content: [{ type: 'text', text: '工具返回正文' }], locations: [{ path: 'time.txt', line: 1 }], customField: 'kept',
+  }, { origin: 'native' }), true)
+  // Repeating an identical completed snapshot adds no duplicate record.
+  assert.equal(update({ sessionUpdate: 'tool_call_update', toolCallId: 'native-1', title: '已获取精确时间', status: 'completed' }, { origin: 'native' }), false)
+  assert.equal(update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '第二步思考' } }), false)
+  assert.equal(update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '你好' } }), true)
+  assert.equal(update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '呀' } }), false)
+  assert.equal(records.at(-1).phase, 'answer')
   assert.equal(await handle.finish({ status: 'completed' }), true)
-  assert.equal(records.length, 4)
-  assert.deepEqual(records.map(r => r.phase), ['begin', 'tool', 'tool', 'finish'])
-  assert.equal(records[1].tool.summary, 'foo')
-  assert.doesNotMatch(JSON.stringify(records), /not persisted/)
-  assert.equal(records[3].status, 'completed')
-  assert.ok(records[3].durationMs >= 0)
+  assert.equal(records.length, 8)
+  assert.deepEqual(records.map(record => record.phase), ['begin', 'thought', 'plan', 'tool', 'tool', 'thought', 'answer', 'finish'])
+  assert.equal(records[5].text, '第二步思考')
+  assert.equal(records[6].phase, 'answer')
+  assert.equal(records[7].answerChars, 3)
+  assert.equal(records[3].tool.input.content, 'full native arg body')
+  assert.equal(records[3].tool.input.password, '[REDACTED]')
+  assert.equal(records[3].tool.output.early, true)
+  assert.equal(records[4].tool.output.now, '2026-12-19T10:12:55+08:00')
+  assert.equal(records[4].tool.output.token, '[REDACTED]')
+  assert.equal(records[4].tool.content[0].text, '工具返回正文')
+  assert.equal(records[4].tool.extra.customField, 'kept')
+  assert.doesNotMatch(JSON.stringify(records), /no-copy|abcdefghijklmnop/)
   assert.equal(await handle.finish({ status: 'failed' }), false)
-  assert.equal(records.length, 4)
+  assert.equal(records.length, 8)
   let state
   for (const [index, record] of records.entries()) state = foldCliTrace(state, record, { seq: 101 + index, time: record.at })
   assert.equal(state.status, 'completed')
-  assert.deepEqual(state.tools[0], { id: 'native-1', title: '搜索相关工具', kind: 'search', status: 'completed', summary: 'foo' })
-
+  assert.equal(state.tools[0].durationMs, records[4].at - records[3].at)
+  assert.equal(state.tools[0].history.length, 2)
+  assert.equal(state.thoughts.length, 2)
+  assert.equal(state.plans.length, 1)
+  assert.equal(state.answer.chars, 3)
+  assert.equal(state.tools[0].output.token, '[REDACTED]')
+  const phases = buildCliTracePhases(state)
+  assert.ok(phases.some(phase => phase.type === 'thought' && phase.text.includes('先核对时区')))
+  assert.ok(phases.some(phase => phase.type === 'plan'))
+  assert.ok(phases.some(phase => phase.type === 'tool' && phase.tool.output.now))
+  assert.equal(phases.at(-1).type, 'answer')
   const noop = await trace.begin('missing-session')
   assert.equal(await noop.finish(), false)
-  const failed = new CliTrace({ ctx, logger: { warn: () => {} }, loadAppender: async () => { throw new Error('offline') } })
+  const failed = new CliTrace({ ctx, localTrajectoryRoot: null, logger: { warn: () => {} }, loadAppender: async () => { throw new Error('offline') } })
   const unavailable = await failed.begin('session-one')
   assert.equal(unavailable.update, undefined)
   assert.equal(await unavailable.finish(), false)
