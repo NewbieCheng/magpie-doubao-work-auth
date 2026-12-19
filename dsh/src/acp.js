@@ -105,10 +105,9 @@ export class AcpManager {
       return {
         id, name: `${item.name || raw} · CLI`, transport: 'acp', acpModelId: raw, code: 'doubao-cli',
         levels: [...(item.levels ?? [])], defaultEffort: item.defaultEffort,
-        // DSH-side default: advertise at least 1M for CLI models too. The CLI's
-        // reported value (usually 256K) remains a lower bound; users may override.
-        context: Math.max(Number(item.contextWindow) || 0, 1_000_000),
-        contextWindow: Math.max(Number(item.contextWindow) || 0, 1_000_000),
+        // Respect the official CLI's reported window: only advertise 1M if the
+        // CLI/model actually reports 1M; otherwise keep its real default (256K).
+        context: item.contextWindow, contextWindow: item.contextWindow,
       }
     })
   }

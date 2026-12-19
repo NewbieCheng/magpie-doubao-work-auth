@@ -1811,33 +1811,82 @@ var client_default = `/* Doubao Work settings surface. All colors derive from DS
   .dbw-cli-side-actions { width: 106px; }
 }
 
-/* Login indicators are stacked vertically; model list and detail are stacked too. */
+/* Login indicators stay vertically stacked; the model workspace is a compact master-detail split. */
 .dbw-status-group { flex: none; display: flex; flex-direction: column; flex-wrap: nowrap; align-items: flex-end; justify-content: center; gap: 6px; max-width: 100%; }
 .dbw-status-group .dbw-status-chip { width: 112px; height: 27px; justify-content: center; gap: 6px; padding: 0 10px; font-size: 11.5px; }
 .dbw-status-group .dbw-status-dot { width: 5px; height: 5px; }
-.dbw-model-workspace {
-  grid-template-columns: 1fr; height: auto; max-height: none;
-  border-radius: 0 0 12px 12px; overflow: hidden; background: var(--dbw-surface);
-}
-.dbw-model-side { max-height: 250px; border-right: 0; border-bottom: 1px solid var(--dbw-border); }
-.dbw-model-side .dbw-model-list {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
-  align-content: start; gap: 2px 8px; max-height: 180px; padding: 0 10px 10px;
-}
-.dbw-model-detail {
-  overflow: visible; padding: 18px 20px 20px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--dbw-accent) 3%, var(--dbw-surface)), var(--dbw-surface) 150px);
+@media (min-width: 721px) {
+  .dbw-model-workspace { grid-template-columns: minmax(235px, 0.82fr) minmax(0, 1.18fr); height: clamp(380px, 56vh, 540px); }
+  .dbw-model-detail { overflow-y: auto; padding: 17px 18px; background: linear-gradient(180deg, color-mix(in srgb, var(--dbw-accent) 2.6%, var(--dbw-surface)), var(--dbw-surface) 150px); }
 }
 .dbw-detail-stats > div { background: color-mix(in srgb, var(--dbw-accent) 3.5%, var(--dbw-surface)); border-color: color-mix(in srgb, var(--dbw-accent) 13%, var(--dbw-border)); }
-.dbw-model-detail .dbw-limits-editor { background: color-mix(in srgb, var(--dbw-base) 68%, var(--dbw-surface)); }
+.dbw-quick-preset {
+  position: relative; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 8px 0 10px;
+  border: 1px solid color-mix(in srgb, var(--dbw-accent) 26%, var(--dbw-border)); border-radius: 8px;
+  background: color-mix(in srgb, var(--dbw-accent) 4%, var(--dbw-surface)); color: var(--dbw-text-2); font-size: 10.8px; white-space: nowrap;
+}
+.dbw-quick-preset > span { color: var(--dbw-text-3); }
+.dbw-quick-preset select {
+  appearance: none; border: 0; outline: 0; background: transparent; color: var(--dbw-text);
+  font: inherit; font-weight: 580; padding: 0 14px 0 0; cursor: pointer; max-width: 192px;
+}
+.dbw-quick-preset select:focus-visible { outline: 2px solid var(--dbw-accent); outline-offset: 3px; border-radius: 4px; }
+.dbw-quick-preset option { background: var(--dbw-surface); color: var(--dbw-text); }
+.dbw-quick-preset > .dbw-cli-chevron-svg { position: absolute; right: 8px; width: 11px; height: 11px; color: var(--dbw-text-3); pointer-events: none; }
+.dbw-limits-compact { margin-top: 13px; padding-top: 13px; border-top: 1px solid var(--dbw-border); }
+.dbw-compact-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.dbw-stat-edit {
+  display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 12px 9px;
+  border: 1px solid color-mix(in srgb, var(--dbw-accent) 15%, var(--dbw-border)); border-radius: 10px;
+  background: color-mix(in srgb, var(--dbw-accent) 3.2%, var(--dbw-surface)); cursor: text;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.dbw-stat-edit:focus-within { border-color: color-mix(in srgb, var(--dbw-accent) 55%, var(--dbw-border)); background: var(--dbw-surface); }
+.dbw-stat-edit > span { color: var(--dbw-text-2); font-size: 10.8px; line-height: 1.45; }
+.dbw-stat-edit-control { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+.dbw-stat-edit-control input {
+  flex: 1 1 auto; min-width: 0; width: 100%; height: 29px; padding: 0 0 2px; margin: 0;
+  border: 0; border-bottom: 1px solid transparent; border-radius: 0; outline: 0; background: transparent;
+  color: var(--dbw-text); font: inherit; font-size: 20px; font-weight: 650; line-height: 1.3;
+  letter-spacing: -0.015em; font-variant-numeric: tabular-nums;
+}
+.dbw-stat-edit-control input:focus { border-bottom-color: var(--dbw-accent); }
+.dbw-stat-edit-control input::placeholder { color: var(--dbw-text-2); font-size: 17px; font-weight: 600; opacity: 0.9; }
+.dbw-stat-edit-control b { flex: none; color: var(--dbw-text-2); font-size: 11px; font-weight: 560; }
+.dbw-stat-edit > small { color: var(--dbw-text-3); font-size: 10px; line-height: 1.4; }
+.dbw-compact-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
+.dbw-compact-actions > small { flex: 1 1 160px; color: var(--dbw-text-3); font-size: 10.4px; line-height: 1.5; }
+.dbw-compact-actions .dbw-reset-link { margin-left: auto; font-size: 11px; }
+.dbw-limits-compact .dbw-inline-error { margin-top: 8px; }
 .dbw-tools-card, .dbw-settings-card { border-color: color-mix(in srgb, var(--dbw-accent) 10%, var(--dbw-border)); }
 .dbw-permission h3 { font-size: 13.5px; font-weight: 620; letter-spacing: -0.005em; }
 .dbw-permission > .dbw-card-sub { margin-top: 4px; font-size: 11.8px; line-height: 1.65; }
 .dbw-permission-float .dbw-permission { box-shadow: 0 18px 48px -20px rgba(8, 18, 42, 0.42); }
+
+/* Channel access cards: clear connected vs disabled states without sacrificing legibility. */
+.dbw-entry-item:has(.dbw-entry-state[data-state="off"]) {
+  border-radius: 9px; background: color-mix(in srgb, var(--dbw-text-3) 8%, transparent);
+}
+.dbw-entry-item .dbw-entry-tab:disabled { opacity: 1; color: var(--dbw-text-2); }
+.dbw-entry-item .dbw-entry-tab:has(.dbw-entry-state[data-state="off"]) > svg { color: var(--dbw-text-3); }
+.dbw-entry-state { padding: 2px 6px; border-radius: 999px; white-space: nowrap; transition: color 140ms ease, background 140ms ease; }
+.dbw-entry-state[data-state="ok"] { color: var(--dbw-ok); font-weight: 560; }
+.dbw-entry-state[data-state="idle"] { color: var(--dbw-text-3); }
+.dbw-entry-state[data-state="off"] {
+  color: var(--dbw-text-2); font-weight: 540;
+  border: 1px solid color-mix(in srgb, var(--dbw-text-3) 28%, transparent);
+  background: color-mix(in srgb, var(--dbw-text-3) 10%, var(--dbw-surface));
+}
+.dbw-entry-state[data-state="off"] .dbw-entry-dot { background: var(--dbw-text-3); opacity: 0.55; }
+.dbw-entry-item .dbw-entry-tab[data-state="ok"] > svg { color: color-mix(in srgb, var(--dbw-ok) 78%, var(--dbw-accent)); }
+.dbw-entry-item .dbw-switch[aria-checked="false"] { background: color-mix(in srgb, var(--dbw-text-3) 42%, var(--dbw-surface-2)); }
+.dbw-entry-item:has(.dbw-entry-state[data-state="off"]) .dbw-switch { opacity: 0.9; }
 @media (max-width: 430px) {
   .dbw-header > .dbw-status-group { justify-content: flex-start; }
   .dbw-status-group { align-items: flex-start; }
-  .dbw-model-side .dbw-model-list { grid-template-columns: 1fr; max-height: 220px; }
+  .dbw-compact-fields { grid-template-columns: 1fr; }
+  .dbw-quick-preset > span { display: none; }
+  .dbw-quick-preset select { max-width: 154px; }
 }
 `;
 
@@ -2341,6 +2390,9 @@ function QrIcon({ size = 18 }) {
 function ShieldIcon({ size = 16 }) {
   return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M12 3 4.5 6v5.4c0 4.4 3 8.3 7.5 9.6 4.5-1.3 7.5-5.2 7.5-9.6V6L12 3Z" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "m8.8 12 2.1 2.1 4.3-4.4" }));
 }
+function WebChannelIcon({ size = 15 }) {
+  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("circle", { cx: "12", cy: "12", r: "8.5" }), /* @__PURE__ */ import_react.default.createElement("path", { d: "M3.8 12h16.4M12 3.5c2.6 2.3 2.6 14.2 0 17M12 3.5c-2.6 2.3-2.6 14.2 0 17" }));
+}
 function RefreshIcon({ size = 15, className }) {
   return /* @__PURE__ */ import_react.default.createElement(Svg, { size, className }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7" }));
 }
@@ -2370,9 +2422,6 @@ function LogOutIcon({ size = 15 }) {
 }
 function ModelsIcon({ size = 15 }) {
   return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("rect", { x: "3.5", y: "3.5", width: "6.8", height: "6.8", rx: "1.7" }), /* @__PURE__ */ import_react.default.createElement("rect", { x: "13.7", y: "3.5", width: "6.8", height: "6.8", rx: "1.7" }), /* @__PURE__ */ import_react.default.createElement("rect", { x: "3.5", y: "13.7", width: "6.8", height: "6.8", rx: "1.7" }), /* @__PURE__ */ import_react.default.createElement("rect", { x: "13.7", y: "13.7", width: "6.8", height: "6.8", rx: "1.7" }));
-}
-function SlidersIcon({ size = 15 }) {
-  return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M4 7h9m4 0h3M4 17h3m4 0h9" }), /* @__PURE__ */ import_react.default.createElement("circle", { cx: "15", cy: "7", r: "2" }), /* @__PURE__ */ import_react.default.createElement("circle", { cx: "9", cy: "17", r: "2" }));
 }
 function PlusIcon({ size = 14 }) {
   return /* @__PURE__ */ import_react.default.createElement(Svg, { size }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M12 5v14M5 12h14" }));
@@ -2555,18 +2604,16 @@ function ModelListItem({ model, busy, selected, onSelect, onToggle }) {
   return /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-model-item", "data-selected": selected ? "true" : void 0, "data-hidden": model.hidden ? "true" : void 0 }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-model-pick", "aria-pressed": selected, onClick: onSelect }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-model-name-row" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-model-name" }, model.name), model.rate ? acp ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-chip dbw-chip--accent" }, "CLI") : /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-rate", "data-hot": model.rate === "0.01x" || model.rate === "\u514D\u8D39" ? "true" : void 0 }, model.rate) : null), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-model-item-meta" }, fmtContext(model.contextWindow), " \xB7 ", acp ? "\u672C\u673A CLI" : "\u7F51\u9875\u7248", model.hidden ? " \xB7 \u5DF2\u7981\u7528" : "")), /* @__PURE__ */ import_react.default.createElement(Switch, { checked: !model.hidden, disabled: Boolean(busy), label: `\u542F\u7528 ${model.name}`, onChange: (checked) => onToggle(model, !checked) }));
 }
 var LIMIT_PRESETS_K = [[128, 16], [256, 32], [500, 64], [1e3, 128]];
-function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
+function ModelLimitsEditor({ model, saving, onSave }) {
   const acp = model.transport === "acp";
   const [contextK, setContextK] = (0, import_react.useState)(String(Math.max(1, Math.round((model.contextWindow || 0) / 1e3))));
   const [maxTokens, setMaxTokens] = (0, import_react.useState)(model.maxTokens ? String(model.maxTokens) : "");
   const [error, setError] = (0, import_react.useState)("");
-  const applyPreset = (windowK, outputK) => {
-    const output = outputK * 1e3;
-    setContextK(String(windowK));
-    setMaxTokens(output == null ? "" : String(output));
+  (0, import_react.useEffect)(() => {
+    setContextK(String(Math.max(1, Math.round((model.contextWindow || 0) / 1e3))));
+    setMaxTokens(model.maxTokens ? String(model.maxTokens) : "");
     setError("");
-    void onSave({ contextWindow: windowK * 1e3, maxTokens: output });
-  };
+  }, [model.contextWindow, model.maxTokens]);
   const submit = (event) => {
     event.preventDefault();
     const k = Number(contextK);
@@ -2590,20 +2637,8 @@ function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
     setError("");
     void onSave({ contextWindow: null, maxTokens: null });
   };
-  return /* @__PURE__ */ import_react.default.createElement("form", { className: "dbw-limits-editor", id: `dbw-limits-${model.id}`, onSubmit: submit }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-limits-head" }, /* @__PURE__ */ import_react.default.createElement("strong", null, "\u4E0A\u4E0B\u6587\u4E0E\u8F93\u51FA"), /* @__PURE__ */ import_react.default.createElement("span", null, acp ? "CLI \u4E0D\u8BBE\u786C\u4E0A\u9650\uFF0C\u503C\u4E3A DSH \u9884\u7B97\u4E0E\u672C\u8F6E\u63D0\u793A\u3002" : "\u4EC5\u8C03\u6574 DSH \u9884\u7B97\u4E0E\u4E0A\u6E38 max_tokens\u3002")), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-limits-presets", role: "group", "aria-label": `${model.name} \u5FEB\u6377\u8BBE\u7F6E` }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-limit-label" }, "\u5FEB\u6377\u9884\u8BBE\uFF08\u4E0A\u4E0B\u6587 / \u8F93\u51FA\uFF09"), LIMIT_PRESETS_K.map(([windowK, outputK]) => /* @__PURE__ */ import_react.default.createElement(
-    "button",
-    {
-      key: windowK,
-      type: "button",
-      className: "dbw-btn dbw-btn--small",
-      disabled: saving,
-      onClick: () => applyPreset(windowK, outputK)
-    },
-    windowK,
-    "K / ",
-    outputK,
-    "K"
-  ))), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-limits-grid" }, /* @__PURE__ */ import_react.default.createElement("label", { className: "dbw-limit-field" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-limit-label" }, "\u4E0A\u4E0B\u6587\u7A97\u53E3"), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-input-affix" }, /* @__PURE__ */ import_react.default.createElement(
+  const custom = Boolean(model.contextOverridden || model.maxTokensOverridden);
+  return /* @__PURE__ */ import_react.default.createElement("form", { className: "dbw-limits-compact", id: `dbw-limits-${model.id}`, onSubmit: submit }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-compact-fields" }, /* @__PURE__ */ import_react.default.createElement("label", { className: "dbw-stat-edit" }, /* @__PURE__ */ import_react.default.createElement("span", null, "\u4E0A\u4E0B\u6587\u7A97\u53E3"), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-stat-edit-control" }, /* @__PURE__ */ import_react.default.createElement(
     "input",
     {
       type: "number",
@@ -2613,10 +2648,13 @@ function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
       step: 1,
       value: contextK,
       disabled: saving,
-      onChange: (event) => setContextK(event.target.value),
+      onChange: (event) => {
+        setContextK(event.target.value);
+        setError("");
+      },
       "aria-label": `${model.name} \u4E0A\u4E0B\u6587\u7A97\u53E3\uFF0C\u5355\u4F4D\u5343 tokens`
     }
-  ), /* @__PURE__ */ import_react.default.createElement("em", null, "K tokens")), /* @__PURE__ */ import_react.default.createElement("small", null, "\u9ED8\u8BA4 ", fmtContext(model.defaultContextWindow), "\u3002")), /* @__PURE__ */ import_react.default.createElement("label", { className: "dbw-limit-field" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-limit-label" }, "\u6700\u5927\u8F93\u51FA\uFF08", acp ? "CLI \u8F6F\u9884\u7B97" : "max_tokens", "\uFF09"), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-input-affix" }, /* @__PURE__ */ import_react.default.createElement(
+  ), /* @__PURE__ */ import_react.default.createElement("b", null, "K")), /* @__PURE__ */ import_react.default.createElement("small", null, "\u9ED8\u8BA4 ", fmtContext(model.defaultContextWindow))), /* @__PURE__ */ import_react.default.createElement("label", { className: "dbw-stat-edit" }, /* @__PURE__ */ import_react.default.createElement("span", null, acp ? "\u8F93\u51FA\u9884\u7B97" : "\u6700\u5927\u8F93\u51FA"), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-stat-edit-control" }, /* @__PURE__ */ import_react.default.createElement(
     "input",
     {
       type: "number",
@@ -2625,27 +2663,29 @@ function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
       max: 1e6,
       step: 1,
       value: maxTokens,
-      placeholder: "\u4F7F\u7528\u4E0A\u6E38\u9ED8\u8BA4",
+      placeholder: "\u4E0A\u6E38\u9ED8\u8BA4",
       disabled: saving,
-      onChange: (event) => setMaxTokens(event.target.value),
+      onChange: (event) => {
+        setMaxTokens(event.target.value);
+        setError("");
+      },
       "aria-label": `${model.name} \u6700\u5927\u8F93\u51FA tokens`
     }
-  ), /* @__PURE__ */ import_react.default.createElement("em", null, "tokens")), /* @__PURE__ */ import_react.default.createElement("small", null, "\u7559\u7A7A\u6062\u590D\u9ED8\u8BA4\u3002"))), error ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-inline-error", role: "alert" }, error) : null, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-limits-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "submit", className: "dbw-btn dbw-btn--primary dbw-btn--small", disabled: saving }, saving ? /* @__PURE__ */ import_react.default.createElement(Spinner, { size: 13 }) : /* @__PURE__ */ import_react.default.createElement(CheckIcon, { size: 13 }), saving ? "\u4FDD\u5B58\u4E2D\u2026" : "\u4FDD\u5B58\u8BBE\u7F6E"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small dbw-btn--ghost", onClick: onCancel, disabled: saving }, "\u53D6\u6D88"), /* @__PURE__ */ import_react.default.createElement(
+  ), /* @__PURE__ */ import_react.default.createElement("b", null, "tokens")), /* @__PURE__ */ import_react.default.createElement("small", null, maxTokens ? "\u81EA\u5B9A\u4E49\u8F93\u51FA\u4E0A\u9650" : "\u7559\u7A7A\u8DDF\u968F\u6A21\u578B\u9ED8\u8BA4"))), error ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-inline-error", role: "alert" }, error) : null, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-compact-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "submit", className: "dbw-btn dbw-btn--primary dbw-btn--small", disabled: saving }, saving ? /* @__PURE__ */ import_react.default.createElement(Spinner, { size: 13 }) : /* @__PURE__ */ import_react.default.createElement(CheckIcon, { size: 13 }), saving ? "\u4FDD\u5B58\u4E2D\u2026" : "\u4FDD\u5B58\u8BBE\u7F6E"), /* @__PURE__ */ import_react.default.createElement("small", null, acp ? "CLI \u8F6F\u9884\u7B97\uFF0C\u7528\u4E8E DSH \u4E0A\u4E0B\u6587\u4E0E\u672C\u8F6E\u8F93\u51FA\u63D0\u793A\u3002" : "\u8C03\u6574 DSH \u4E0A\u4E0B\u6587\u9884\u7B97\u4E0E\u4E0A\u6E38 max_tokens\u3002"), /* @__PURE__ */ import_react.default.createElement(
     "button",
     {
       type: "button",
       className: "dbw-link-btn dbw-reset-link",
       onClick: reset,
-      disabled: saving || !model.contextOverridden && !model.maxTokensOverridden
+      disabled: saving || !custom
     },
-    "\u6062\u590D\u4E0A\u6E38\u9ED8\u8BA4"
+    "\u6062\u590D\u9ED8\u8BA4"
   )));
 }
 function ModelsTab({ status, cli, modelsMeta, models, loading, error, busyModel, onRefresh, onToggle, onSaveLimits, onTab, onBatch }) {
   const [query, setQuery] = (0, import_react.useState)("");
   const [source, setSource] = (0, import_react.useState)("all");
   const [selectedId, setSelectedId] = (0, import_react.useState)(null);
-  const [editingId, setEditingId] = (0, import_react.useState)(null);
   const list = models ?? [];
   const filtered = (0, import_react.useMemo)(() => {
     const q = query.trim().toLowerCase();
@@ -2658,7 +2698,6 @@ function ModelsTab({ status, cli, modelsMeta, models, loading, error, busyModel,
     }
     if (!filtered.some((model) => model.id === selectedId)) {
       setSelectedId(filtered[0].id);
-      setEditingId(null);
     }
   }, [filtered, selectedId]);
   const selected = filtered.find((model) => model.id === selectedId) ?? null;
@@ -2681,43 +2720,35 @@ function ModelsTab({ status, cli, modelsMeta, models, loading, error, busyModel,
       busy: !!busyModel,
       selected: selectedId === model.id,
       onSelect: () => {
-        if (selectedId !== model.id) {
-          setSelectedId(model.id);
-          setEditingId(null);
-        }
+        if (selectedId !== model.id) setSelectedId(model.id);
       },
       onToggle
     }
   )))), /* @__PURE__ */ import_react.default.createElement("aside", { className: "dbw-model-detail", "aria-label": "\u6A21\u578B\u8BE6\u60C5" }, selected ? (() => {
     const acp = selected.transport === "acp";
     const levels = Array.isArray(selected.levels) ? selected.levels : [];
-    const custom = Boolean(selected.contextOverridden || selected.maxTokensOverridden);
-    const adjusting = editingId === selected.id;
-    return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-detail-head" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-detail-title" }, /* @__PURE__ */ import_react.default.createElement("h4", null, selected.name), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-detail-badges" }, /* @__PURE__ */ import_react.default.createElement("span", { className: `dbw-chip ${acp ? "dbw-chip--accent" : "dbw-chip--muted"}` }, acp ? "\u672C\u673A CLI" : "\u7F51\u9875\u7248"), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-chip" }, selected.hidden ? "\u5DF2\u7981\u7528" : "\u5DF2\u542F\u7528"), !acp && selected.rate ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-rate", "data-hot": selected.rate === "0.01x" || selected.rate === "\u514D\u8D39" ? "true" : void 0 }, selected.rate) : null, custom ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-chip dbw-chip--accent" }, "\u5DF2\u81EA\u5B9A\u4E49") : null)), /* @__PURE__ */ import_react.default.createElement(
-      "button",
+    return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-detail-head" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-detail-title" }, /* @__PURE__ */ import_react.default.createElement("h4", null, selected.name), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-detail-badges" }, /* @__PURE__ */ import_react.default.createElement("span", { className: `dbw-chip ${acp ? "dbw-chip--accent" : "dbw-chip--muted"}` }, acp ? "\u672C\u673A CLI" : "\u7F51\u9875\u7248"), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-chip" }, selected.hidden ? "\u5DF2\u7981\u7528" : "\u5DF2\u542F\u7528"), !acp && selected.rate ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-rate", "data-hot": selected.rate === "0.01x" || selected.rate === "\u514D\u8D39" ? "true" : void 0 }, selected.rate) : null, selected.contextOverridden || selected.maxTokensOverridden ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-chip dbw-chip--accent" }, "\u5DF2\u81EA\u5B9A\u4E49") : null)), /* @__PURE__ */ import_react.default.createElement("label", { className: "dbw-quick-preset" }, /* @__PURE__ */ import_react.default.createElement("span", null, "\u5FEB\u6377\u9884\u8BBE"), /* @__PURE__ */ import_react.default.createElement(
+      "select",
       {
-        type: "button",
-        className: "dbw-btn dbw-btn--small dbw-detail-adjust",
-        "aria-expanded": adjusting,
-        "aria-controls": `dbw-limits-${selected.id}`,
-        onClick: () => setEditingId(adjusting ? null : selected.id)
+        "aria-label": `${selected.name} \u5FEB\u6377\u9884\u8BBE\uFF08\u4E0A\u4E0B\u6587 / \u8F93\u51FA\uFF09`,
+        value: "",
+        disabled: !!busyModel,
+        onChange: (event) => {
+          const value = event.target.value;
+          if (value) void onSaveLimits(selected.id, { contextWindow: Number(value.split("/")[0]) * 1e3, maxTokens: Number(value.split("/")[1]) * 1e3 });
+        }
       },
-      /* @__PURE__ */ import_react.default.createElement(SlidersIcon, { size: 14 }),
-      adjusting ? "\u6536\u8D77\u53C2\u6570" : "\u8C03\u6574\u53C2\u6570",
-      /* @__PURE__ */ import_react.default.createElement(CliChevron, { open: adjusting })
-    )), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-detail-id" }, selected.id, selected.acpModelId ? ` \xB7 CLI\uFF1A${selected.acpModelId}` : ""), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-detail-stats" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "\u4E0A\u4E0B\u6587\u7A97\u53E3"), /* @__PURE__ */ import_react.default.createElement("strong", null, fmtContext(selected.contextWindow)), /* @__PURE__ */ import_react.default.createElement("small", null, "\u9ED8\u8BA4 ", fmtContext(selected.defaultContextWindow))), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, acp ? "\u8F93\u51FA\u9884\u7B97" : "\u6700\u5927\u8F93\u51FA"), /* @__PURE__ */ import_react.default.createElement("strong", null, selected.maxTokens ? Number(selected.maxTokens).toLocaleString("en-US") : "\u4E0A\u6E38\u9ED8\u8BA4"), /* @__PURE__ */ import_react.default.createElement("small", null, selected.maxTokens ? "tokens" : "\u8DDF\u968F\u6A21\u578B\u9ED8\u8BA4\u503C"))), levels.length > 0 || selected.defaultEffort ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-detail-effort" }, selected.defaultEffort ? /* @__PURE__ */ import_react.default.createElement("span", null, "\u9ED8\u8BA4\u6863\u4F4D ", /* @__PURE__ */ import_react.default.createElement("strong", null, EFFORT_NAMES[selected.defaultEffort] || selected.defaultEffort)) : /* @__PURE__ */ import_react.default.createElement("span", null, "\u652F\u6301\u6863\u4F4D"), levels.length > 0 ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-level-list", "aria-label": "\u652F\u6301\u7684\u63A8\u7406\u6863\u4F4D" }, levels.map((level) => /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-chip", key: level }, EFFORT_NAMES[level] || level))) : null) : null, adjusting ? /* @__PURE__ */ import_react.default.createElement(
+      /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, "\u9009\u62E9\u6863\u4F4D\u2026"),
+      LIMIT_PRESETS_K.map(([windowK, outputK]) => /* @__PURE__ */ import_react.default.createElement("option", { key: windowK, value: `${windowK}/${outputK}` }, windowK, "K \u4E0A\u4E0B\u6587 / ", outputK, "K \u8F93\u51FA"))
+    ), /* @__PURE__ */ import_react.default.createElement(CliChevron, null))), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-detail-id" }, selected.id, selected.acpModelId ? ` \xB7 CLI\uFF1A${selected.acpModelId}` : ""), levels.length > 0 || selected.defaultEffort ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-detail-effort" }, selected.defaultEffort ? /* @__PURE__ */ import_react.default.createElement("span", null, "\u9ED8\u8BA4\u6863\u4F4D ", /* @__PURE__ */ import_react.default.createElement("strong", null, EFFORT_NAMES[selected.defaultEffort] || selected.defaultEffort)) : /* @__PURE__ */ import_react.default.createElement("span", null, "\u652F\u6301\u6863\u4F4D"), levels.length > 0 ? /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-level-list", "aria-label": "\u652F\u6301\u7684\u63A8\u7406\u6863\u4F4D" }, levels.map((level) => /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-chip", key: level }, EFFORT_NAMES[level] || level))) : null) : null, /* @__PURE__ */ import_react.default.createElement(
       ModelLimitsEditor,
       {
         key: selected.id,
         model: selected,
         saving: !!busyModel,
-        onCancel: () => setEditingId(null),
-        onSave: async (patch) => {
-          const ok = await onSaveLimits(selected.id, patch);
-          if (ok) setEditingId(null);
-        }
+        onSave: async (patch) => await onSaveLimits(selected.id, patch)
       }
-    ) : /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-detail-note" }, acp ? "CLI \u4E0D\u63D0\u4F9B\u786C\u4E0A\u9650\uFF1B\u81EA\u5B9A\u4E49\u503C\u7528\u4E8E DSH \u4E0A\u4E0B\u6587\u9884\u7B97\u4E0E\u672C\u8F6E\u8F93\u51FA\u9884\u7B97\u63D0\u793A\u3002" : "\u81EA\u5B9A\u4E49\u503C\u53EA\u5F71\u54CD DSH \u4E0A\u4E0B\u6587\u9884\u7B97\u548C\u53D1\u9001\u7ED9\u4E0A\u6E38\u7684 max_tokens\uFF0C\u4E0D\u6539\u53D8\u8D26\u53F7\u5B9E\u9645\u6A21\u578B\u80FD\u529B\u3002", " \u70B9\u51FB\u300C\u8C03\u6574\u53C2\u6570\u300D\u5C55\u5F00\u8BBE\u7F6E\u3002"));
+    ));
   })() : null)) : list.length > 0 ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-empty" }, /* @__PURE__ */ import_react.default.createElement(SearchOffIcon, { size: 20 }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("strong", null, "\u6CA1\u6709\u5339\u914D\u300C", query, "\u300D\u7684\u6A21\u578B"), /* @__PURE__ */ import_react.default.createElement("p", null, "\u8BD5\u8BD5\u641C\u7D22\u5B8C\u6574\u6A21\u578B\u540D\u6216\u66F4\u77ED\u7684\u5173\u952E\u8BCD\u3002"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-link-btn", onClick: () => setQuery("") }, "\u6E05\u7A7A\u641C\u7D22"))) : null, modelsMeta?.warning && list.length > 0 ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-card-foot-note" }, "\u6A21\u578B\u76EE\u5F55\u8BFB\u53D6\u63D0\u793A\uFF1A", modelsMeta.warning) : null, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-models-footer" }, /* @__PURE__ */ import_react.default.createElement("span", null, /* @__PURE__ */ import_react.default.createElement(SparkIcon, { size: 14 }), " \u76EE\u5F55\u6765\u81EA\u5F53\u524D\u767B\u5F55\u7684 CLI \u4E0E\u7F51\u9875\u8D26\u53F7\u3002"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-link-btn", onClick: () => onTab("overview") }, "\u8FD4\u56DE\u5F00\u59CB"))));
 }
 function EventList({ events = [] }) {
@@ -2785,13 +2816,6 @@ function createPermissionFeed() {
   };
 }
 var permissions = createPermissionFeed();
-function PermissionRequests({ floating = false }) {
-  const [state, setState] = (0, import_react.useState)({ pending: [] });
-  (0, import_react.useEffect)(() => permissions.subscribe(setState, !floating), [floating]);
-  const { pending, busy, error, inline } = state;
-  if (floating && (inline || !pending.length)) return null;
-  return /* @__PURE__ */ import_react.default.createElement("div", { className: floating ? "dbw-root dbw-permission-float" : void 0 }, /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-card dbw-permission", "aria-label": "\u8C46\u5305 CLI \u6743\u9650\u8BF7\u6C42" }, /* @__PURE__ */ import_react.default.createElement("h3", { role: "status" }, "CLI \u539F\u751F\u5DE5\u5177\u5BA1\u6279", pending.length ? ` \xB7 ${pending.length} \u9879\u7B49\u5F85\u786E\u8BA4` : ""), !pending.length ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-card-sub" }, "\u5F53\u524D\u6CA1\u6709\u9700\u8981\u4F60\u786E\u8BA4\u7684\u64CD\u4F5C\u3002\u5199\u6587\u4EF6\u3001\u8FD0\u884C\u547D\u4EE4\u7B49\u539F\u751F\u5DE5\u5177\u4F1A\u9075\u5FAA DSH \u5F53\u524D\u4F1A\u8BDD\u7684\u6743\u9650\u8BBE\u7F6E\uFF1B\u5B8C\u5168\u8BBF\u95EE\u6A21\u5F0F\u4E0B\u81EA\u52A8\u653E\u884C\uFF0C\u9700\u786E\u8BA4\u6A21\u5F0F\u4E0B\u624D\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC\u3002") : null, error ? /* @__PURE__ */ import_react.default.createElement("p", { role: "alert", className: "dbw-inline-error" }, error) : null, (floating ? pending.slice(0, 1) : pending).map((item) => /* @__PURE__ */ import_react.default.createElement("article", { key: item.id }, /* @__PURE__ */ import_react.default.createElement("strong", null, item.title), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-card-sub" }, "\u4F1A\u8BDD\uFF1A", item.session, /* @__PURE__ */ import_react.default.createElement("br", null), "\u76EE\u5F55\uFF1A", item.cwd), /* @__PURE__ */ import_react.default.createElement("pre", null, item.detail || "\u7F3A\u5C11\u64CD\u4F5C\u8BE6\u60C5\uFF0C\u8BF7\u62D2\u7EDD\u6B64\u8BF7\u6C42\u3002"), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-hero-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small dbw-btn--danger", disabled: busy, onClick: () => permissions.decide(item.id, false) }, "\u62D2\u7EDD"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small", disabled: busy || !item.detail || !item.session || !item.cwd, onClick: () => permissions.decide(item.id, true) }, "\u4EC5\u5141\u8BB8\u8FD9\u4E00\u6B21"), /* @__PURE__ */ import_react.default.createElement("small", null, "\u672A\u786E\u8BA4\u5C06\u8D85\u65F6\u62D2\u7EDD"))))));
-}
 function ToolsTab({ cli, events, run, busy }) {
   const policy = cli?.nativeToolPolicy === "block" ? "block" : "allow";
   const displayMode = normalizeCliActivityDisplay(cli?.cliActivityDisplay);
@@ -2807,7 +2831,7 @@ function ToolsTab({ cli, events, run, busy }) {
   ];
   const displayHint = displayOptions.find(([value]) => value === displayMode)?.[2];
   const policyHint = policyOptions.find(([value]) => value === policy)?.[2];
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement(PermissionRequests, null), /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-card dbw-settings-card" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-setting-row" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("h3", null, "CLI \u6D3B\u52A8\u663E\u793A"), /* @__PURE__ */ import_react.default.createElement("p", null, "\u4E3B\u5BF9\u8BDD\u8FC7\u7A0B\u5757\u7684\u6392\u7248\u3002")), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-select-field" }, /* @__PURE__ */ import_react.default.createElement("select", { "aria-label": "CLI \u6D3B\u52A8\u663E\u793A", value: displayMode, disabled: !cli || !!busy, onChange: (event) => run("activity-display", { mode: event.target.value }) }, displayOptions.map(([value, label]) => /* @__PURE__ */ import_react.default.createElement("option", { key: value, value }, label))), /* @__PURE__ */ import_react.default.createElement(CliChevron, null))), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-setting-hint" }, displayHint, "\u771F\u5B9E\u601D\u8003\u4ECD\u7531 DSH \u539F\u751F\u533A\u57DF\u663E\u793A\u3002"), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-setting-row dbw-setting-row--divided" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("h3", null, "\u539F\u751F\u5DE5\u5177\u517C\u5BB9"), /* @__PURE__ */ import_react.default.createElement("p", null, "CLI \u81EA\u5DF1\u6267\u884C\u5DE5\u5177\u7684\u8FB9\u754C\u3002")), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-select-field" }, /* @__PURE__ */ import_react.default.createElement("select", { "aria-label": "\u539F\u751F\u5DE5\u5177\u517C\u5BB9", value: policy, disabled: !cli || !!busy, onChange: (event) => run("native-tools", { policy: event.target.value }) }, policyOptions.map(([value, label]) => /* @__PURE__ */ import_react.default.createElement("option", { key: value, value }, label))), /* @__PURE__ */ import_react.default.createElement(CliChevron, null))), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-setting-hint" }, policyHint, "DSH \u6865\u63A5\u5DE5\u5177\u59CB\u7EC8\u7531 DSH \u6743\u9650\u7CFB\u7EDF\u6267\u884C\u3002")), /* @__PURE__ */ import_react.default.createElement("details", { className: "dbw-info-fold" }, /* @__PURE__ */ import_react.default.createElement("summary", null, "\u5DE5\u5177\u6865\u4E0E\u517C\u5BB9\u8BF4\u660E"), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-info-body" }, /* @__PURE__ */ import_react.default.createElement("p", null, "DSH \u5DE5\u5177\u7ECF\u53CD\u5411 MCP \u6865\u7531 DSH \u6743\u9650\u7CFB\u7EDF\u6267\u884C\uFF1BCLI \u539F\u751F\u5DE5\u5177\u540C\u6837\u8BFB\u53D6\u5F53\u524D\u4F1A\u8BDD\u6743\u9650\u3002DSH \u8BBE\u4E3A\u5B8C\u5168\u8BBF\u95EE\u65F6\u4E24\u8005\u5747\u76F4\u63A5\u6267\u884C\uFF0C\u4E0D\u518D\u9010\u9879\u8BE2\u95EE\uFF1B\u5176\u4ED6\u6863\u4F4D\u53EA\u8BFB\u6216\u6309\u9700\u786E\u8BA4\u3002\u8FC7\u7A0B\u8F68\u8FF9\u53EA\u662F\u53EA\u8BFB\u65C1\u8DEF\u3002"), /* @__PURE__ */ import_react.default.createElement("p", null, "\u53EA\u8F6C\u53D1\u5F53\u524D\u4EE3\u7406\u83B7\u51C6\u7684\u5DE5\u5177\uFF1B\u53D6\u6D88\u3001\u8DEF\u7531\u4E0D\u7B26\u6216\u672A\u83B7\u51C6\u8BF7\u6C42\u4F1A\u88AB\u62D2\u7EDD\u3002\u9700\u786E\u8BA4\u6A21\u5F0F\u4E0B\uFF0CCLI \u539F\u751F\u5DE5\u5177\u8BF7\u6C42\u4F1A\u5728\u4E0A\u65B9\u5C55\u793A\uFF0C\u8D85\u65F6\u672A\u786E\u8BA4\u81EA\u52A8\u62D2\u7EDD\u3002\u6A21\u578B\u5207\u6362\u3001\u6863\u4F4D\u6216\u63D0\u793A\u53D8\u5316\u4F1A\u81EA\u52A8\u91CD\u8FDE\u5E76\u4FDD\u7559\u4E0A\u4E0B\u6587\u3002"))), /* @__PURE__ */ import_react.default.createElement(EventList, { events }));
+  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-card dbw-settings-card" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-setting-row" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("h3", null, "CLI \u6D3B\u52A8\u663E\u793A"), /* @__PURE__ */ import_react.default.createElement("p", null, "\u4E3B\u5BF9\u8BDD\u8FC7\u7A0B\u5757\u7684\u6392\u7248\u3002")), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-select-field" }, /* @__PURE__ */ import_react.default.createElement("select", { "aria-label": "CLI \u6D3B\u52A8\u663E\u793A", value: displayMode, disabled: !cli || !!busy, onChange: (event) => run("activity-display", { mode: event.target.value }) }, displayOptions.map(([value, label]) => /* @__PURE__ */ import_react.default.createElement("option", { key: value, value }, label))), /* @__PURE__ */ import_react.default.createElement(CliChevron, null))), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-setting-hint" }, displayHint, "\u771F\u5B9E\u601D\u8003\u4ECD\u7531 DSH \u539F\u751F\u533A\u57DF\u663E\u793A\u3002"), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-setting-row dbw-setting-row--divided" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("h3", null, "\u539F\u751F\u5DE5\u5177\u517C\u5BB9"), /* @__PURE__ */ import_react.default.createElement("p", null, "CLI \u81EA\u5DF1\u6267\u884C\u5DE5\u5177\u7684\u8FB9\u754C\u3002")), /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-select-field" }, /* @__PURE__ */ import_react.default.createElement("select", { "aria-label": "\u539F\u751F\u5DE5\u5177\u517C\u5BB9", value: policy, disabled: !cli || !!busy, onChange: (event) => run("native-tools", { policy: event.target.value }) }, policyOptions.map(([value, label]) => /* @__PURE__ */ import_react.default.createElement("option", { key: value, value }, label))), /* @__PURE__ */ import_react.default.createElement(CliChevron, null))), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-setting-hint" }, policyHint, "DSH \u6865\u63A5\u5DE5\u5177\u59CB\u7EC8\u7531 DSH \u6743\u9650\u7CFB\u7EDF\u6267\u884C\u3002")), /* @__PURE__ */ import_react.default.createElement("details", { className: "dbw-info-fold" }, /* @__PURE__ */ import_react.default.createElement("summary", null, "\u5DE5\u5177\u6865\u4E0E\u517C\u5BB9\u8BF4\u660E"), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-info-body" }, /* @__PURE__ */ import_react.default.createElement("p", null, "DSH \u5DE5\u5177\u7ECF\u53CD\u5411 MCP \u6865\u6267\u884C\uFF1BCLI \u539F\u751F\u5DE5\u5177\u63A5\u5165 DSH \u5B98\u65B9\u5BA1\u6279\u3002\u5B8C\u5168\u8BBF\u95EE\u65F6\u81EA\u52A8\u653E\u884C\uFF1B\u9700\u8981\u786E\u8BA4\u65F6\u7531 DSH \u5F39\u51FA\u539F\u751F\u786E\u8BA4\u9762\u677F\uFF0C\u4E0D\u5728\u672C\u63D2\u4EF6\u9875\u91CD\u590D\u8BE2\u95EE\u3002\u8FC7\u7A0B\u8F68\u8FF9\u53EA\u662F\u53EA\u8BFB\u65C1\u8DEF\u3002"), /* @__PURE__ */ import_react.default.createElement("p", null, "\u53EA\u8F6C\u53D1\u5F53\u524D\u4EE3\u7406\u83B7\u51C6\u7684\u5DE5\u5177\uFF1B\u53D6\u6D88\u3001\u8DEF\u7531\u4E0D\u7B26\u6216\u672A\u83B7\u51C6\u8BF7\u6C42\u4F1A\u88AB\u62D2\u7EDD\u3002\u539F\u751F\u786E\u8BA4\u4E0E DSH \u5F53\u524D\u4F1A\u8BDD\u6743\u9650\u4FDD\u6301\u4E00\u81F4\uFF0C\u53D6\u6D88\u6216\u62D2\u7EDD\u4E0D\u4F1A\u653E\u884C\u672C\u6B21\u8C03\u7528\u3002\u6A21\u578B\u5207\u6362\u3001\u6863\u4F4D\u6216\u63D0\u793A\u53D8\u5316\u4F1A\u81EA\u52A8\u91CD\u8FDE\u5E76\u4FDD\u7559\u4E0A\u4E0B\u6587\u3002"))), /* @__PURE__ */ import_react.default.createElement(EventList, { events }));
 }
 function NoticeStack({ error, notice, onDismissError, onDismissNotice }) {
   return /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-notices", "aria-live": "polite" }, error ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-alert dbw-alert--error", role: "alert" }, /* @__PURE__ */ import_react.default.createElement(InfoIcon, { size: 16 }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("p", null, error)), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-icon-btn", onClick: onDismissError, "aria-label": "\u5173\u95ED\u9519\u8BEF\u63D0\u793A" }, /* @__PURE__ */ import_react.default.createElement(CloseIcon, null))) : null, notice ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-alert dbw-alert--success", role: "status" }, /* @__PURE__ */ import_react.default.createElement(CheckIcon, { size: 16 }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("p", null, notice)), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-icon-btn", onClick: onDismissNotice, "aria-label": "\u5173\u95ED\u63D0\u793A" }, /* @__PURE__ */ import_react.default.createElement(CloseIcon, null))) : null);
@@ -2818,8 +2842,8 @@ function LoadingView() {
 function OverviewChannelTabs({ value, onChange, status, cli, loggedIn, onAccess, busy }) {
   if (!status) return null;
   const items = [
-    { id: "cli", label: "\u8C46\u5305 CLI", Icon: TerminalIcon, enabled: status.channels?.cli !== false, state: status.channels?.cli === false ? "\u5DF2\u505C\u7528" : cli?.loggedIn ? "\u5DF2\u767B\u5F55" : "\u672A\u767B\u5F55", ok: Boolean(cli?.loggedIn) },
-    { id: "web", label: "\u7F51\u9875\u7248", Icon: BrowserIcon, enabled: status.channels?.web !== false, state: status.channels?.web === false ? "\u5DF2\u505C\u7528" : loggedIn ? "\u5DF2\u8FDE\u63A5" : "\u672A\u767B\u5F55", ok: Boolean(loggedIn) }
+    { id: "cli", label: "CLI \u63A5\u5165", Icon: TerminalIcon, enabled: status.channels?.cli !== false, state: status.channels?.cli === false ? "\u5DF2\u505C\u7528" : cli?.loggedIn ? "\u63A5\u5165\u6210\u529F" : "\u672A\u63A5\u5165", ok: status.channels?.cli !== false && Boolean(cli?.loggedIn) },
+    { id: "web", label: "\u7F51\u9875\u7AEF\u63A5\u5165", Icon: WebChannelIcon, enabled: status.channels?.web !== false, state: status.channels?.web === false ? "\u5DF2\u505C\u7528" : loggedIn ? "\u63A5\u5165\u6210\u529F" : "\u672A\u63A5\u5165", ok: status.channels?.web !== false && Boolean(loggedIn) }
   ];
   const enabledItems = items.filter((item) => item.enabled);
   const selected = enabledItems.some((item) => item.id === value) ? value : enabledItems[0]?.id ?? value;
@@ -2861,7 +2885,7 @@ function OverviewChannelTabs({ value, onChange, status, cli, loggedIn, onAccess,
       },
       /* @__PURE__ */ import_react.default.createElement(item.Icon, { size: 15 }),
       /* @__PURE__ */ import_react.default.createElement("span", null, item.label),
-      /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-entry-state" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-entry-dot", "aria-hidden": "true" }), item.state)
+      /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-entry-state", "data-state": item.enabled ? item.ok ? "ok" : "idle" : "off" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dbw-entry-dot", "aria-hidden": "true" }), item.state)
     ), /* @__PURE__ */ import_react.default.createElement(
       Switch,
       {
@@ -3342,7 +3366,7 @@ function DoubaoWorkSection(props = {}) {
   if (isSummary) {
     return /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-root dbw-summary" }, /* @__PURE__ */ import_react.default.createElement(BrandMark, { size: 20 }), /* @__PURE__ */ import_react.default.createElement("span", null, "\u626B\u7801\u767B\u5F55\u5B98\u65B9\u8C46\u5305 CLI\uFF0C\u7BA1\u7406\u6A21\u578B\u3001\u5DE5\u5177\u6743\u9650\u4E0E\u72EC\u7ACB\u7F51\u9875\u8D26\u53F7\u3002"));
   }
-  return /* @__PURE__ */ import_react.default.createElement("section", { className: `dbw-root${embedded ? " dbw-root--embedded" : ""}`, "data-embedded": embedded ? "true" : void 0, "aria-label": "\u8C46\u5305\u5DE5\u4F5C\u8BBE\u7F6E" }, /* @__PURE__ */ import_react.default.createElement("header", { className: `dbw-header${embedded ? " dbw-header--embedded" : ""}` }, embedded ? null : /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-brand" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-logo" }, /* @__PURE__ */ import_react.default.createElement(BrandMark, { size: 36 })), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-brand-text" }, /* @__PURE__ */ import_react.default.createElement("h2", null, "\u8C46\u5305\u5DE5\u4F5C"), /* @__PURE__ */ import_react.default.createElement("p", null, "\u5728 DeepSeek Harness \u4E2D\u76F4\u63A5\u4F7F\u7528\u8C46\u5305\u8BA2\u9605\u6A21\u578B\uFF0C\u53EF\u9009\u62E9\u672C\u673A CLI \u6216\u72EC\u7ACB\u7F51\u9875\u8D26\u53F7\u63A5\u5165\u3002"))), /* @__PURE__ */ import_react.default.createElement(StatusChip, { status, cli })), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-tabs", role: "tablist", "aria-label": "\u8C46\u5305\u5DE5\u4F5C\u8BBE\u7F6E", ref: tabsRef }, TAB_KEYS.map((key, index) => /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react.default.createElement("section", { className: `dbw-root${embedded ? " dbw-root--embedded" : ""}`, "data-embedded": embedded ? "true" : void 0, "aria-label": "\u8C46\u5305\u5DE5\u4F5C\u8BBE\u7F6E" }, /* @__PURE__ */ import_react.default.createElement("header", { className: `dbw-header${embedded ? " dbw-header--embedded" : ""}` }, embedded ? null : /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-brand" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-logo" }, /* @__PURE__ */ import_react.default.createElement(BrandMark, { size: 36 })), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-brand-text" }, /* @__PURE__ */ import_react.default.createElement("h2", null, "\u8C46\u5305\u5DE5\u4F5C"), /* @__PURE__ */ import_react.default.createElement("p", null, "\u5728 DeepSeek Harness \u4E2D\u76F4\u63A5\u4F7F\u7528\u8C46\u5305\u8BA2\u9605\u3002"))), /* @__PURE__ */ import_react.default.createElement(StatusChip, { status, cli })), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-tabs", role: "tablist", "aria-label": "\u8C46\u5305\u5DE5\u4F5C\u8BBE\u7F6E", ref: tabsRef }, TAB_KEYS.map((key, index) => /* @__PURE__ */ import_react.default.createElement(
     "button",
     {
       key,
@@ -3453,7 +3477,7 @@ function DoubaoWorkSection(props = {}) {
         if (loggedIn && webActive) void loadQuota();
       }
     }
-  ) : null), /* @__PURE__ */ import_react.default.createElement("div", { role: "tabpanel", id: `${id}-tools`, "aria-labelledby": `${id}-tools-tab`, hidden: tab !== "tools" }, tab === "tools" ? /* @__PURE__ */ import_react.default.createElement(ToolsTab, { cli, events, run: runCli, busy: cliBusy }) : null), /* @__PURE__ */ import_react.default.createElement("div", { role: "tabpanel", id: `${id}-diagnostics`, "aria-labelledby": `${id}-diagnostics-tab`, hidden: tab !== "diagnostics" }, tab === "diagnostics" ? /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-card dbw-settings-card dbw-diag-card" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-card-head" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("h3", null, "\u8FD0\u884C\u72B6\u6001"), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-card-sub" }, "\u8C46\u5305\u5DE5\u4F5C v0.1.11 \xB7 \u5B98\u65B9 CLI \u4E0E\u7F51\u9875\u7248\u72EC\u7ACB\u8FDE\u63A5\u3002")), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-card-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small dbw-btn--ghost", onClick: () => window.open(GITHUB_URL, "_blank", "noopener,noreferrer") }, "GitHub ", /* @__PURE__ */ import_react.default.createElement(ExternalIcon, { size: 13 })))), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-diag-grid" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "\u5B98\u65B9 CLI"), /* @__PURE__ */ import_react.default.createElement("strong", null, cli?.version || (cli?.installed ? "\u5DF2\u5B89\u88C5" : "\u672A\u68C0\u6D4B")), /* @__PURE__ */ import_react.default.createElement("small", null, cli?.loggedIn ? "\u5DF2\u767B\u5F55" : "\u672A\u786E\u8BA4\u767B\u5F55")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "\u7F51\u9875\u7248"), /* @__PURE__ */ import_react.default.createElement("strong", null, loggedIn ? "\u5DF2\u8FDE\u63A5" : "\u672A\u8FDE\u63A5"), /* @__PURE__ */ import_react.default.createElement("small", null, linked ? "\u4E0E CLI \u540C\u4E00\u8D26\u53F7" : "\u72EC\u7ACB\u8D26\u53F7")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "CLI \u6A21\u578B"), /* @__PURE__ */ import_react.default.createElement("strong", null, (models ?? []).filter((m) => m.transport === "acp" && !m.hidden).length), /* @__PURE__ */ import_react.default.createElement("small", null, "\u5DF2\u542F\u7528")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "\u7F51\u9875\u6A21\u578B"), /* @__PURE__ */ import_react.default.createElement("strong", null, (models ?? []).filter((m) => m.transport !== "acp" && !m.hidden).length), /* @__PURE__ */ import_react.default.createElement("small", null, "\u5DF2\u542F\u7528"))), cli?.executable ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-diag-path" }, /* @__PURE__ */ import_react.default.createElement("span", null, "CLI \u8DEF\u5F84"), /* @__PURE__ */ import_react.default.createElement("code", null, cli.executable)) : null, cli?.error || modelsError || modelsMeta?.warning ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-acp-error" }, cli?.error || modelsError || modelsMeta.warning) : null, /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-diag-foot" }, /* @__PURE__ */ import_react.default.createElement(ShieldIcon, { size: 13 }), "CLI \u51ED\u636E\u7531\u5B98\u65B9\u7BA1\u7406\uFF0C\u7F51\u9875\u51ED\u636E\u7531\u672C\u673A\u52A0\u5BC6\u4FDD\u5B58\uFF1B\u4E24\u4E2A\u901A\u9053\u72EC\u7ACB\u9000\u51FA\u3002")), /* @__PURE__ */ import_react.default.createElement(EventList, { events })) : null));
+  ) : null), /* @__PURE__ */ import_react.default.createElement("div", { role: "tabpanel", id: `${id}-tools`, "aria-labelledby": `${id}-tools-tab`, hidden: tab !== "tools" }, tab === "tools" ? /* @__PURE__ */ import_react.default.createElement(ToolsTab, { cli, events, run: runCli, busy: cliBusy }) : null), /* @__PURE__ */ import_react.default.createElement("div", { role: "tabpanel", id: `${id}-diagnostics`, "aria-labelledby": `${id}-diagnostics-tab`, hidden: tab !== "diagnostics" }, tab === "diagnostics" ? /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("section", { className: "dbw-card dbw-settings-card dbw-diag-card" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-card-head" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("h3", null, "\u8FD0\u884C\u72B6\u6001"), /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-card-sub" }, "\u8C46\u5305\u5DE5\u4F5C v0.1.12 \xB7 \u5B98\u65B9 CLI \u4E0E\u7F51\u9875\u7248\u72EC\u7ACB\u8FDE\u63A5\u3002")), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-card-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", className: "dbw-btn dbw-btn--small dbw-btn--ghost", onClick: () => window.open(GITHUB_URL, "_blank", "noopener,noreferrer") }, "GitHub ", /* @__PURE__ */ import_react.default.createElement(ExternalIcon, { size: 13 })))), /* @__PURE__ */ import_react.default.createElement("div", { className: "dbw-diag-grid" }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "\u5B98\u65B9 CLI"), /* @__PURE__ */ import_react.default.createElement("strong", null, cli?.version || (cli?.installed ? "\u5DF2\u5B89\u88C5" : "\u672A\u68C0\u6D4B")), /* @__PURE__ */ import_react.default.createElement("small", null, cli?.loggedIn ? "\u5DF2\u767B\u5F55" : "\u672A\u786E\u8BA4\u767B\u5F55")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "\u7F51\u9875\u7248"), /* @__PURE__ */ import_react.default.createElement("strong", null, loggedIn ? "\u5DF2\u8FDE\u63A5" : "\u672A\u8FDE\u63A5"), /* @__PURE__ */ import_react.default.createElement("small", null, linked ? "\u4E0E CLI \u540C\u4E00\u8D26\u53F7" : "\u72EC\u7ACB\u8D26\u53F7")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "CLI \u6A21\u578B"), /* @__PURE__ */ import_react.default.createElement("strong", null, (models ?? []).filter((m) => m.transport === "acp" && !m.hidden).length), /* @__PURE__ */ import_react.default.createElement("small", null, "\u5DF2\u542F\u7528")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("span", null, "\u7F51\u9875\u6A21\u578B"), /* @__PURE__ */ import_react.default.createElement("strong", null, (models ?? []).filter((m) => m.transport !== "acp" && !m.hidden).length), /* @__PURE__ */ import_react.default.createElement("small", null, "\u5DF2\u542F\u7528"))), cli?.executable ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-diag-path" }, /* @__PURE__ */ import_react.default.createElement("span", null, "CLI \u8DEF\u5F84"), /* @__PURE__ */ import_react.default.createElement("code", null, cli.executable)) : null, cli?.error || modelsError || modelsMeta?.warning ? /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-acp-error" }, cli?.error || modelsError || modelsMeta.warning) : null, /* @__PURE__ */ import_react.default.createElement("p", { className: "dbw-diag-foot" }, /* @__PURE__ */ import_react.default.createElement(ShieldIcon, { size: 13 }), "CLI \u51ED\u636E\u7531\u5B98\u65B9\u7BA1\u7406\uFF0C\u7F51\u9875\u51ED\u636E\u7531\u672C\u673A\u52A0\u5BC6\u4FDD\u5B58\uFF1B\u4E24\u4E2A\u901A\u9053\u72EC\u7ACB\u9000\u51FA\u3002")), /* @__PURE__ */ import_react.default.createElement(EventList, { events })) : null));
 }
 function SettingsNavIcon({ size = 16 }) {
   return /* @__PURE__ */ import_react.default.createElement(BrandMark, { size });
@@ -3733,11 +3757,6 @@ function apply(ctx) {
       style.remove();
     };
   }, `${NS}: styles`);
-  ctx.slots.inject("shell.overlay", () => ctx.slots.register({
-    name: "shell.overlay",
-    id: `${NS}.cli-permissions`,
-    order: 22
-  }, () => /* @__PURE__ */ import_react.default.createElement(PermissionRequests, { floating: true })));
   ctx.slots.inject("settings.section", () => ctx.slots.register({
     name: "settings.section",
     id: "doubao-work",

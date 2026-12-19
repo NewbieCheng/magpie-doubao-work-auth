@@ -5351,7 +5351,7 @@ var AccountManager = class {
     };
     return {
       ok: true,
-      version: "0.1.11",
+      version: "0.1.12",
       channels: { ...this.settings.channels },
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
@@ -5476,7 +5476,7 @@ var AcpClient = class {
     try {
       const info = await this.request("initialize", {
         protocolVersion: 1,
-        clientInfo: { name: "dsh-doubao-work", version: "0.1.11" },
+        clientInfo: { name: "dsh-doubao-work", version: "0.1.12" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
       }, START_TIMEOUT_MS);
       if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError("CLI \u63E1\u624B\u5931\u8D25\u6216\u534F\u8BAE\u7248\u672C\u4E0D\u517C\u5BB9\u3002", 502, "acp_protocol_error");
@@ -6301,10 +6301,10 @@ var AcpManager = class {
         code: "doubao-cli",
         levels: [...item.levels ?? []],
         defaultEffort: item.defaultEffort,
-        // DSH-side default: advertise at least 1M for CLI models too. The CLI's
-        // reported value (usually 256K) remains a lower bound; users may override.
-        context: Math.max(Number(item.contextWindow) || 0, 1e6),
-        contextWindow: Math.max(Number(item.contextWindow) || 0, 1e6)
+        // Respect the official CLI's reported window: only advertise 1M if the
+        // CLI/model actually reports 1M; otherwise keep its real default (256K).
+        context: item.contextWindow,
+        contextWindow: item.contextWindow
       };
     });
   }
@@ -6843,18 +6843,49 @@ function cliDecision(ctx, activity, request) {
   const read = () => sessionPolicy(ctx, request.sessionKey, request.cwd);
   const policy = read();
   const cancelled = { outcome: { outcome: "cancelled" } };
-  if (policy.mode !== "danger-full-access" || request.signal?.aborted) return cancelled;
+  if (request.signal?.aborted) return cancelled;
   if (policy.full) {
     const option = request.options.find((o) => o.kind === "allow_once");
     if (!option?.optionId) return cancelled;
     activity.record("permission", "DSH \u5B8C\u5168\u8BBF\u95EE \xB7 \u672C\u6B21\u64CD\u4F5C\u653E\u884C", request.sessionKey);
     return { outcome: { outcome: "selected", optionId: option.optionId } };
   }
-  if (policy.approval !== "ask") return cancelled;
-  return Promise.resolve(activity.request(request)).then((result) => {
-    const current = read();
-    return current.mode === policy.mode && current.approval === "ask" ? result : cancelled;
-  });
+  if (policy.approval === "ask") {
+    const agents = ctx.get("agents");
+    const approval = ctx.get("approval");
+    const agent = agents?.get?.(request.sessionKey);
+    if (!agent || agents.get(agent.id) !== agent || typeof approval?.request !== "function") return cancelled;
+    const option = request.options.find((o) => o.kind === "allow_once");
+    const reject = request.options.find((o) => o.kind === "reject_once");
+    if (!option?.optionId) return cancelled;
+    const title = String(request.toolCall?.title || request.toolCall?.kind || "\u539F\u751F\u5DE5\u5177").slice(0, 120);
+    let pending;
+    try {
+      pending = approval.request({
+        agent,
+        toolName: `\u8C46\u5305 CLI \xB7 ${title}`,
+        ...request.toolCall?.toolCallId ? { callId: String(request.toolCall.toolCallId) } : {},
+        reason: "\u8C46\u5305 CLI \u8BF7\u6C42\u4F7F\u7528\u539F\u751F\u5DE5\u5177\u6267\u884C\u64CD\u4F5C\u3002\u8BE5\u8BF7\u6C42\u9075\u5FAA\u5F53\u524D DSH \u4F1A\u8BDD\u6743\u9650\uFF0C\u4EC5\u5141\u8BB8\u65F6\u653E\u884C\u672C\u6B21\u8C03\u7528\u3002",
+        signal: request.signal
+      });
+    } catch {
+      return cancelled;
+    }
+    return Promise.resolve(pending).then((outcome) => {
+      const current = read();
+      if (request.signal?.aborted || current.mode !== policy.mode || current.approval !== "ask") return cancelled;
+      if (outcome === "allowed-once") {
+        activity.record("permission", "DSH \u539F\u751F\u5BA1\u6279 \xB7 \u672C\u6B21\u64CD\u4F5C\u653E\u884C", request.sessionKey);
+        return { outcome: { outcome: "selected", optionId: option.optionId } };
+      }
+      if (outcome === "rejected" && reject?.optionId) {
+        activity.record("permission", "DSH \u539F\u751F\u5BA1\u6279 \xB7 \u5DF2\u62D2\u7EDD", request.sessionKey);
+        return { outcome: { outcome: "selected", optionId: reject.optionId } };
+      }
+      return cancelled;
+    }, () => cancelled);
+  }
+  return cancelled;
 }
 var Activity = class {
   constructor(timeoutMs = 9e4) {

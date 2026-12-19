@@ -19,19 +19,50 @@ export function cliDecision(ctx, activity, request) {
   const read = () => sessionPolicy(ctx, request.sessionKey, request.cwd)
   const policy = read()
   const cancelled = { outcome: { outcome: 'cancelled' } }
-  // Never treat “never prompt” alone (including read-only) as a grant.
-  if (policy.mode !== 'danger-full-access' || request.signal?.aborted) return cancelled
+  if (request.signal?.aborted) return cancelled
   if (policy.full) {
     const option = request.options.find(o => o.kind === 'allow_once')
     if (!option?.optionId) return cancelled
     activity.record('permission', 'DSH 完全访问 · 本次操作放行', request.sessionKey)
     return { outcome: { outcome: 'selected', optionId: option.optionId } }
   }
-  if (policy.approval !== 'ask') return cancelled
-  return Promise.resolve(activity.request(request)).then(result => {
-    const current = read()
-    return current.mode === policy.mode && current.approval === 'ask' ? result : cancelled
-  })
+  // Ask policies relay through DSH's native approval service so its own modal
+  // presents the choice; the plugin page never shows a second approval inbox.
+  // Read-only/workspace policies never silently grant an unconfined CLI tool.
+  if (policy.approval === 'ask') {
+    const agents = ctx.get('agents')
+    const approval = ctx.get('approval')
+    const agent = agents?.get?.(request.sessionKey)
+    if (!agent || agents.get(agent.id) !== agent || typeof approval?.request !== 'function') return cancelled
+    const option = request.options.find(o => o.kind === 'allow_once')
+    const reject = request.options.find(o => o.kind === 'reject_once')
+    if (!option?.optionId) return cancelled
+    const title = String(request.toolCall?.title || request.toolCall?.kind || '原生工具').slice(0, 120)
+    let pending
+    try {
+      pending = approval.request({
+        agent,
+        toolName: `豆包 CLI · ${title}`,
+        ...(request.toolCall?.toolCallId ? { callId: String(request.toolCall.toolCallId) } : {}),
+        reason: '豆包 CLI 请求使用原生工具执行操作。该请求遵循当前 DSH 会话权限，仅允许时放行本次调用。',
+        signal: request.signal,
+      })
+    } catch { return cancelled }
+    return Promise.resolve(pending).then(outcome => {
+      const current = read()
+      if (request.signal?.aborted || current.mode !== policy.mode || current.approval !== 'ask') return cancelled
+      if (outcome === 'allowed-once') {
+        activity.record('permission', 'DSH 原生审批 · 本次操作放行', request.sessionKey)
+        return { outcome: { outcome: 'selected', optionId: option.optionId } }
+      }
+      if (outcome === 'rejected' && reject?.optionId) {
+        activity.record('permission', 'DSH 原生审批 · 已拒绝', request.sessionKey)
+        return { outcome: { outcome: 'selected', optionId: reject.optionId } }
+      }
+      return cancelled
+    }, () => cancelled)
+  }
+  return cancelled
 }
 
 // Raw command details are only retained for the lifetime of a pending owner decision.

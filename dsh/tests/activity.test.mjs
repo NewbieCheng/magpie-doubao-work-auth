@@ -6,24 +6,47 @@ import { Readable } from 'node:stream'
 
 const request = { sessionKey: 'test-session', cwd: '/project', toolCall: { toolCallId: 'a', title: 'Write', rawInput: { file: 'test-file' } }, options: [{ kind: 'allow_once', optionId: 'yes' }, { kind: 'reject_once', optionId: 'no' }] }
 
-test('live permissions: full access only with exact preset, directory, sandbox and approval; recheck after prompt', async () => {
+test('live permissions: full-access never is sync; ask uses DSH native approval and rechecks policy', async () => {
   const activity = new Activity()
   let mode = 'danger-full-access', approval = 'never', preset = mode
-  const ctx = { get: key => ({ agents: { get: () => ({ session: { id: request.sessionKey } }) }, workingDirectory: { get: () => request.cwd }, sandboxPolicy: { resolve: () => ({ mode }) }, approval: { effectivePolicy: () => approval }, permissionPresets: { current: () => preset } })[key] }
+  const agent = { id: request.sessionKey, session: { id: request.sessionKey } }
+  const asks = []
+  let answer = 'allowed-once'
+  const ctx = { get: key => ({
+    agents: { get: id => id === request.sessionKey ? agent : undefined },
+    workingDirectory: { get: () => request.cwd },
+    sandboxPolicy: { resolve: () => ({ mode }) },
+    approval: { effectivePolicy: () => approval, request: async req => { asks.push(req); return answer } },
+    permissionPresets: { current: () => preset },
+  })[key] }
   assert.equal(cliDecision(ctx, activity, request).outcome.optionId, 'yes')
   assert.equal(sessionPolicy(ctx, 'other', request.cwd).full, false)
   assert.equal(sessionPolicy(ctx, request.sessionKey, '/other').full, false)
+  assert.equal(asks.length, 0, 'full-access never does not prompt')
   preset = 'custom'
   assert.equal(cliDecision(ctx, activity, request).outcome.outcome, 'cancelled')
   approval = 'ask'
+  preset = mode
   const waiting = cliDecision(ctx, activity, request)
   mode = 'workspace-write'
-  activity.decide(activity.pending()[0].id, true)
   assert.equal((await waiting).outcome.outcome, 'cancelled')
+  assert.equal(asks.length, 1)
+  assert.equal(asks[0].agent, agent, 'native approval receives the live agent')
+  assert.equal(asks[0].signal, request.signal)
+  mode = 'danger-full-access'; preset = mode; approval = 'ask'; answer = 'allowed-once'
+  assert.equal((await cliDecision(ctx, activity, request)).outcome.optionId, 'yes')
+  answer = 'rejected'
+  assert.equal((await cliDecision(ctx, activity, request)).outcome.optionId, 'no')
+  mode = 'workspace-write'
+  answer = 'allowed-once'
+  assert.equal((await cliDecision(ctx, activity, request)).outcome.optionId, 'yes', 'ask mode also routes via native UI')
+  answer = 'cancelled'
+  assert.equal((await cliDecision(ctx, activity, request)).outcome.outcome, 'cancelled')
   for (mode of ['read-only','workspace-write']) {
     approval = 'never'
     assert.equal(cliDecision(ctx, activity, request).outcome.outcome, 'cancelled')
   }
+  assert.equal(activity.pending().length, 0, 'plugin-local approval queue is never used')
 })
 
 test('usage is separated by account, excludes identity and does not double-count cached input', () => {

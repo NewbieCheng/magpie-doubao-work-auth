@@ -150,6 +150,9 @@ function QrIcon({ size = 18 }) {
 function ShieldIcon({ size = 16 }) {
   return <Svg size={size}><path d="M12 3 4.5 6v5.4c0 4.4 3 8.3 7.5 9.6 4.5-1.3 7.5-5.2 7.5-9.6V6L12 3Z"/><path d="m8.8 12 2.1 2.1 4.3-4.4"/></Svg>
 }
+function WebChannelIcon({ size = 15 }) {
+  return <Svg size={size}><circle cx="12" cy="12" r="8.5"/><path d="M3.8 12h16.4M12 3.5c2.6 2.3 2.6 14.2 0 17M12 3.5c-2.6 2.3-2.6 14.2 0 17"/></Svg>
+}
 function RefreshIcon({ size = 15, className }) {
   return <Svg size={size} className={className}><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></Svg>
 }
@@ -722,18 +725,16 @@ function ModelListItem({ model, busy, selected, onSelect, onToggle }) {
 
 const LIMIT_PRESETS_K = [[128, 16], [256, 32], [500, 64], [1000, 128]]
 
-function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
+function ModelLimitsEditor({ model, saving, onSave }) {
   const acp = model.transport === 'acp'
   const [contextK, setContextK] = useState(String(Math.max(1, Math.round((model.contextWindow || 0) / 1000))))
   const [maxTokens, setMaxTokens] = useState(model.maxTokens ? String(model.maxTokens) : '')
   const [error, setError] = useState('')
-  const applyPreset = (windowK, outputK) => {
-    const output = outputK * 1000
-    setContextK(String(windowK))
-    setMaxTokens(output == null ? '' : String(output))
+  useEffect(() => {
+    setContextK(String(Math.max(1, Math.round((model.contextWindow || 0) / 1000))))
+    setMaxTokens(model.maxTokens ? String(model.maxTokens) : '')
     setError('')
-    void onSave({ contextWindow: windowK * 1000, maxTokens: output })
-  }
+  }, [model.contextWindow, model.maxTokens])
   const submit = (event) => {
     event.preventDefault()
     const k = Number(contextK)
@@ -757,49 +758,37 @@ function ModelLimitsEditor({ model, saving, onCancel, onSave }) {
     setError('')
     void onSave({ contextWindow: null, maxTokens: null })
   }
+  const custom = Boolean(model.contextOverridden || model.maxTokensOverridden)
   return (
-    <form className="dbw-limits-editor" id={`dbw-limits-${model.id}`} onSubmit={submit}>
-      <div className="dbw-limits-head">
-        <strong>上下文与输出</strong>
-        <span>{acp ? 'CLI 不设硬上限，值为 DSH 预算与本轮提示。' : '仅调整 DSH 预算与上游 max_tokens。'}</span>
-      </div>
-      <div className="dbw-limits-presets" role="group" aria-label={`${model.name} 快捷设置`}>
-        <span className="dbw-limit-label">快捷预设（上下文 / 输出）</span>
-        {LIMIT_PRESETS_K.map(([windowK, outputK]) => (
-          <button key={windowK} type="button" className="dbw-btn dbw-btn--small" disabled={saving}
-            onClick={() => applyPreset(windowK, outputK)}>
-            {windowK}K / {outputK}K
-          </button>
-        ))}
-      </div>
-      <div className="dbw-limits-grid">
-        <label className="dbw-limit-field">
-          <span className="dbw-limit-label">上下文窗口</span>
-          <div className="dbw-input-affix">
+    <form className="dbw-limits-compact" id={`dbw-limits-${model.id}`} onSubmit={submit}>
+      <div className="dbw-compact-fields">
+        <label className="dbw-stat-edit">
+          <span>上下文窗口</span>
+          <div className="dbw-stat-edit-control">
             <input type="number" inputMode="numeric" min={4} max={4000} step={1} value={contextK} disabled={saving}
-              onChange={(event) => setContextK(event.target.value)} aria-label={`${model.name} 上下文窗口，单位千 tokens`} />
-            <em>K tokens</em>
+              onChange={(event) => { setContextK(event.target.value); setError('') }} aria-label={`${model.name} 上下文窗口，单位千 tokens`} />
+            <b>K</b>
           </div>
-          <small>默认 {fmtContext(model.defaultContextWindow)}。</small>
+          <small>默认 {fmtContext(model.defaultContextWindow)}</small>
         </label>
-        <label className="dbw-limit-field">
-          <span className="dbw-limit-label">最大输出（{acp ? 'CLI 软预算' : 'max_tokens'}）</span>
-          <div className="dbw-input-affix">
-            <input type="number" inputMode="numeric" min={64} max={1000000} step={1} value={maxTokens} placeholder="使用上游默认" disabled={saving}
-              onChange={(event) => setMaxTokens(event.target.value)} aria-label={`${model.name} 最大输出 tokens`} />
-            <em>tokens</em>
+        <label className="dbw-stat-edit">
+          <span>{acp ? '输出预算' : '最大输出'}</span>
+          <div className="dbw-stat-edit-control">
+            <input type="number" inputMode="numeric" min={64} max={1000000} step={1} value={maxTokens} placeholder="上游默认" disabled={saving}
+              onChange={(event) => { setMaxTokens(event.target.value); setError('') }} aria-label={`${model.name} 最大输出 tokens`} />
+            <b>tokens</b>
           </div>
-          <small>留空恢复默认。</small>
+          <small>{maxTokens ? '自定义输出上限' : '留空跟随模型默认'}</small>
         </label>
       </div>
       {error ? <p className="dbw-inline-error" role="alert">{error}</p> : null}
-      <div className="dbw-limits-actions">
+      <div className="dbw-compact-actions">
         <button type="submit" className="dbw-btn dbw-btn--primary dbw-btn--small" disabled={saving}>
           {saving ? <Spinner size={13} /> : <CheckIcon size={13} />}{saving ? '保存中…' : '保存设置'}
         </button>
-        <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" onClick={onCancel} disabled={saving}>取消</button>
+        <small>{acp ? 'CLI 软预算，用于 DSH 上下文与本轮输出提示。' : '调整 DSH 上下文预算与上游 max_tokens。'}</small>
         <button type="button" className="dbw-link-btn dbw-reset-link" onClick={reset}
-          disabled={saving || (!model.contextOverridden && !model.maxTokensOverridden)}>恢复上游默认</button>
+          disabled={saving || !custom}>恢复默认</button>
       </div>
     </form>
   )
@@ -809,7 +798,6 @@ function ModelsTab({ status, cli, modelsMeta, models, loading, error, busyModel,
   const [query, setQuery] = useState('')
   const [source, setSource] = useState('all')
   const [selectedId, setSelectedId] = useState(null)
-  const [editingId, setEditingId] = useState(null)
   const list = models ?? []
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -819,7 +807,6 @@ function ModelsTab({ status, cli, modelsMeta, models, loading, error, busyModel,
     if (!filtered.length) { if (selectedId !== null) setSelectedId(null); return }
     if (!filtered.some(model => model.id === selectedId)) {
       setSelectedId(filtered[0].id)
-      setEditingId(null)
     }
   }, [filtered, selectedId])
   const selected = filtered.find(model => model.id === selectedId) ?? null
@@ -903,7 +890,7 @@ function ModelsTab({ status, cli, modelsMeta, models, loading, error, busyModel,
               <div className="dbw-model-list">
                 {filtered.map(model => (
                   <ModelListItem key={model.id} model={model} busy={!!busyModel} selected={selectedId === model.id}
-                    onSelect={() => { if (selectedId !== model.id) { setSelectedId(model.id); setEditingId(null) } }} onToggle={onToggle} />
+                    onSelect={() => { if (selectedId !== model.id) setSelectedId(model.id) }} onToggle={onToggle} />
                 ))}
               </div>
             </div>
@@ -911,8 +898,6 @@ function ModelsTab({ status, cli, modelsMeta, models, loading, error, busyModel,
               {selected ? (() => {
                 const acp = selected.transport === 'acp'
                 const levels = Array.isArray(selected.levels) ? selected.levels : []
-                const custom = Boolean(selected.contextOverridden || selected.maxTokensOverridden)
-                const adjusting = editingId === selected.id
                 return (
                   <>
                     <div className="dbw-detail-head">
@@ -922,27 +907,26 @@ function ModelsTab({ status, cli, modelsMeta, models, loading, error, busyModel,
                           <span className={`dbw-chip ${acp ? 'dbw-chip--accent' : 'dbw-chip--muted'}`}>{acp ? '本机 CLI' : '网页版'}</span>
                           <span className="dbw-chip">{selected.hidden ? '已禁用' : '已启用'}</span>
                           {!acp && selected.rate ? <span className="dbw-rate" data-hot={selected.rate === '0.01x' || selected.rate === '免费' ? 'true' : undefined}>{selected.rate}</span> : null}
-                          {custom ? <span className="dbw-chip dbw-chip--accent">已自定义</span> : null}
+                          {selected.contextOverridden || selected.maxTokensOverridden ? <span className="dbw-chip dbw-chip--accent">已自定义</span> : null}
                         </div>
                       </div>
-                      <button type="button" className="dbw-btn dbw-btn--small dbw-detail-adjust" aria-expanded={adjusting} aria-controls={`dbw-limits-${selected.id}`}
-                        onClick={() => setEditingId(adjusting ? null : selected.id)}>
-                        <SlidersIcon size={14} />{adjusting ? '收起参数' : '调整参数'}<CliChevron open={adjusting} />
-                      </button>
+                      <label className="dbw-quick-preset">
+                        <span>快捷预设</span>
+                        <select aria-label={`${selected.name} 快捷预设（上下文 / 输出）`} value="" disabled={!!busyModel}
+                          onChange={(event) => { const value = event.target.value; if (value) void onSaveLimits(selected.id, { contextWindow: Number(value.split('/')[0]) * 1000, maxTokens: Number(value.split('/')[1]) * 1000 }) }}>
+                          <option value="">选择档位…</option>
+                          {LIMIT_PRESETS_K.map(([windowK, outputK]) => <option key={windowK} value={`${windowK}/${outputK}`}>{windowK}K 上下文 / {outputK}K 输出</option>)}
+                        </select>
+                        <CliChevron />
+                      </label>
                     </div>
                     <div className="dbw-detail-id">{selected.id}{selected.acpModelId ? ` · CLI：${selected.acpModelId}` : ''}</div>
-                    <div className="dbw-detail-stats">
-                      <div><span>上下文窗口</span><strong>{fmtContext(selected.contextWindow)}</strong><small>默认 {fmtContext(selected.defaultContextWindow)}</small></div>
-                      <div><span>{acp ? '输出预算' : '最大输出'}</span><strong>{selected.maxTokens ? Number(selected.maxTokens).toLocaleString('en-US') : '上游默认'}</strong><small>{selected.maxTokens ? 'tokens' : '跟随模型默认值'}</small></div>
-                    </div>
                     {(levels.length > 0 || selected.defaultEffort) ? <div className="dbw-detail-effort">
                       {selected.defaultEffort ? <span>默认档位 <strong>{EFFORT_NAMES[selected.defaultEffort] || selected.defaultEffort}</strong></span> : <span>支持档位</span>}
                       {levels.length > 0 ? <span className="dbw-level-list" aria-label="支持的推理档位">{levels.map(level => <span className="dbw-chip" key={level}>{EFFORT_NAMES[level] || level}</span>)}</span> : null}
                     </div> : null}
-                    {adjusting ? (
-                      <ModelLimitsEditor key={selected.id} model={selected} saving={!!busyModel} onCancel={() => setEditingId(null)}
-                        onSave={async patch => { const ok = await onSaveLimits(selected.id, patch); if (ok) setEditingId(null) }} />
-                    ) : <p className="dbw-detail-note">{acp ? 'CLI 不提供硬上限；自定义值用于 DSH 上下文预算与本轮输出预算提示。' : '自定义值只影响 DSH 上下文预算和发送给上游的 max_tokens，不改变账号实际模型能力。'} 点击「调整参数」展开设置。</p>}
+                    <ModelLimitsEditor key={selected.id} model={selected} saving={!!busyModel}
+                      onSave={async patch => await onSaveLimits(selected.id, patch)} />
                   </>
                 )
               })() : null}
@@ -1077,7 +1061,6 @@ function ToolsTab({ cli, events, run, busy }) {
   const displayHint = displayOptions.find(([value]) => value === displayMode)?.[2]
   const policyHint = policyOptions.find(([value]) => value === policy)?.[2]
   return <>
-    <PermissionRequests />
     <section className="dbw-card dbw-settings-card">
       <div className="dbw-setting-row">
         <div><h3>CLI 活动显示</h3><p>主对话过程块的排版。</p></div>
@@ -1103,8 +1086,8 @@ function ToolsTab({ cli, events, run, busy }) {
     <details className="dbw-info-fold">
       <summary>工具桥与兼容说明</summary>
       <div className="dbw-info-body">
-        <p>DSH 工具经反向 MCP 桥由 DSH 权限系统执行；CLI 原生工具同样读取当前会话权限。DSH 设为完全访问时两者均直接执行，不再逐项询问；其他档位只读或按需确认。过程轨迹只是只读旁路。</p>
-        <p>只转发当前代理获准的工具；取消、路由不符或未获准请求会被拒绝。需确认模式下，CLI 原生工具请求会在上方展示，超时未确认自动拒绝。模型切换、档位或提示变化会自动重连并保留上下文。</p>
+        <p>DSH 工具经反向 MCP 桥执行；CLI 原生工具接入 DSH 官方审批。完全访问时自动放行；需要确认时由 DSH 弹出原生确认面板，不在本插件页重复询问。过程轨迹只是只读旁路。</p>
+        <p>只转发当前代理获准的工具；取消、路由不符或未获准请求会被拒绝。原生确认与 DSH 当前会话权限保持一致，取消或拒绝不会放行本次调用。模型切换、档位或提示变化会自动重连并保留上下文。</p>
       </div>
     </details>
     <EventList events={events} />
@@ -1155,8 +1138,8 @@ function LoadingView() {
 function OverviewChannelTabs({ value, onChange, status, cli, loggedIn, onAccess, busy }) {
   if (!status) return null
   const items = [
-    { id: 'cli', label: '豆包 CLI', Icon: TerminalIcon, enabled: status.channels?.cli !== false, state: status.channels?.cli === false ? '已停用' : cli?.loggedIn ? '已登录' : '未登录', ok: Boolean(cli?.loggedIn) },
-    { id: 'web', label: '网页版', Icon: BrowserIcon, enabled: status.channels?.web !== false, state: status.channels?.web === false ? '已停用' : loggedIn ? '已连接' : '未登录', ok: Boolean(loggedIn) },
+    { id: 'cli', label: 'CLI 接入', Icon: TerminalIcon, enabled: status.channels?.cli !== false, state: status.channels?.cli === false ? '已停用' : cli?.loggedIn ? '接入成功' : '未接入', ok: status.channels?.cli !== false && Boolean(cli?.loggedIn) },
+    { id: 'web', label: '网页端接入', Icon: WebChannelIcon, enabled: status.channels?.web !== false, state: status.channels?.web === false ? '已停用' : loggedIn ? '接入成功' : '未接入', ok: status.channels?.web !== false && Boolean(loggedIn) },
   ]
   const enabledItems = items.filter(item => item.enabled)
   const selected = enabledItems.some(item => item.id === value) ? value : (enabledItems[0]?.id ?? value)
@@ -1189,7 +1172,7 @@ function OverviewChannelTabs({ value, onChange, status, cli, loggedIn, onAccess,
               onClick={() => { if (item.enabled) onChange(item.id) }} onKeyDown={event => move(event, index)}>
               <item.Icon size={15} />
               <span>{item.label}</span>
-              <span className="dbw-entry-state"><span className="dbw-entry-dot" aria-hidden="true" />{item.state}</span>
+              <span className="dbw-entry-state" data-state={item.enabled ? (item.ok ? 'ok' : 'idle') : 'off'}><span className="dbw-entry-dot" aria-hidden="true" />{item.state}</span>
             </button>
             <Switch checked={item.enabled} disabled={!!busy || !onAccess} label={`${item.enabled ? '关闭' : '启用'}${item.label}接入`}
               onChange={enabled => onAccess?.(item.id, enabled)} />
@@ -1692,7 +1675,7 @@ export function DoubaoWorkSection(props = {}) {
             <div className="dbw-logo"><BrandMark size={36} /></div>
             <div className="dbw-brand-text">
               <h2>豆包工作</h2>
-        <p>在 DeepSeek Harness 中直接使用豆包订阅模型，可选择本机 CLI 或独立网页账号接入。</p>
+        <p>在 DeepSeek Harness 中直接使用豆包订阅。</p>
             </div>
           </div>
         )}
@@ -1780,7 +1763,7 @@ export function DoubaoWorkSection(props = {}) {
         {tab === 'diagnostics' ? <>
           <section className="dbw-card dbw-settings-card dbw-diag-card">
             <div className="dbw-card-head">
-            <div><h3>运行状态</h3><p className="dbw-card-sub">豆包工作 v0.1.11 · 官方 CLI 与网页版独立连接。</p></div>
+            <div><h3>运行状态</h3><p className="dbw-card-sub">豆包工作 v0.1.12 · 官方 CLI 与网页版独立连接。</p></div>
               <div className="dbw-card-actions">
                 <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>GitHub <ExternalIcon size={13} /></button>
               </div>
@@ -2264,10 +2247,6 @@ export function apply(ctx) {
     document.head.appendChild(style)
     return () => { style.remove() }
   }, `${NS}: styles`)
-
-  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-    name: 'shell.overlay', id: `${NS}.cli-permissions`, order: 22,
-  }, () => <PermissionRequests floating />))
 
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',

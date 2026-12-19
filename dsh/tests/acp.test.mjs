@@ -46,7 +46,7 @@ test('CLI catalog aliases retain raw IDs and never export login QR material', as
   assert.ok(models.every(m => m.name.endsWith(' · CLI')))
   assert.equal(new Set(models.map(m => m.id)).size, 3)
   assert.deepEqual(models.map(m => m.acpModelId), fakeModels.map(m => m.modelId))
-  assert.equal(models[0].contextWindow, 1000000)
+  assert.equal(models[0].contextWindow, 512000)
   assert.deepEqual(models[0].levels, ['low', 'high'])
   assert.equal(models[0].defaultEffort, 'low')
   await assert.rejects(run(acp, { rawModelId: 'abc' }), /不符|变化/)
