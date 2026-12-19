@@ -5351,7 +5351,7 @@ var AccountManager = class {
     };
     return {
       ok: true,
-      version: "1.1.0",
+      version: "0.1.11",
       channels: { ...this.settings.channels },
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
@@ -5476,7 +5476,7 @@ var AcpClient = class {
     try {
       const info = await this.request("initialize", {
         protocolVersion: 1,
-        clientInfo: { name: "dsh-doubao-work", version: "1.1.0" },
+        clientInfo: { name: "dsh-doubao-work", version: "0.1.11" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
       }, START_TIMEOUT_MS);
       if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError("CLI \u63E1\u624B\u5931\u8D25\u6216\u534F\u8BAE\u7248\u672C\u4E0D\u517C\u5BB9\u3002", 502, "acp_protocol_error");
@@ -6301,8 +6301,10 @@ var AcpManager = class {
         code: "doubao-cli",
         levels: [...item.levels ?? []],
         defaultEffort: item.defaultEffort,
-        context: item.contextWindow,
-        contextWindow: item.contextWindow
+        // DSH-side default: advertise at least 1M for CLI models too. The CLI's
+        // reported value (usually 256K) remains a lower bound; users may override.
+        context: Math.max(Number(item.contextWindow) || 0, 1e6),
+        contextWindow: Math.max(Number(item.contextWindow) || 0, 1e6)
       };
     });
   }
@@ -6316,9 +6318,9 @@ var AcpManager = class {
     return toolCall.title.startsWith(BRIDGE_PREFIX) || toolCall.title.startsWith(`mcp__${MCP_SERVER_NAME}__`) || toolCall.title.startsWith(`${MCP_SERVER_NAME}__`);
   }
   /**
-   * Official native tools are never allowed to bypass DSH. Our bridged MCP calls
-   * are allowed at the CLI permission layer; their real approval happens inside
-   * DSH's tools.execute. Native CLI tools are denied or ignored for read-only calls.
+   * Bridged MCP calls are allowed at the CLI layer; DSH's tools.execute owns
+   * approval. Native CLI tools follow the live DSH session policy: full access
+   * allows immediately, ask mode relays to the approval panel, other modes cancel.
    */
   async permission(entry, params) {
     const turn = entry.turn;
@@ -6332,6 +6334,15 @@ var AcpManager = class {
     if (!toolCall?.toolCallId || !Array.isArray(options)) return denyPermission();
     const once = options.find((o) => o?.kind === "allow_once" && typeof o.optionId === "string");
     if (this.isBridgeToolCall(toolCall) && once) return allowPermission(once.optionId);
+    if (typeof this.onPermission === "function") {
+      return this.onPermission({
+        sessionKey: turn.sessionKey,
+        cwd: turn.cwd,
+        toolCall,
+        options,
+        signal: turn.signal
+      });
+    }
     return denyPermission();
   }
   async chat({ model, rawModelId, effort, prompt, cwd, sessionKey, signal, tools = [], system, purpose, onToolActivity, onTraceActivity }) {
@@ -6827,6 +6838,23 @@ function sessionPolicy(ctx, id, cwd) {
   } catch {
     return denied;
   }
+}
+function cliDecision(ctx, activity, request) {
+  const read = () => sessionPolicy(ctx, request.sessionKey, request.cwd);
+  const policy = read();
+  const cancelled = { outcome: { outcome: "cancelled" } };
+  if (policy.mode !== "danger-full-access" || request.signal?.aborted) return cancelled;
+  if (policy.full) {
+    const option = request.options.find((o) => o.kind === "allow_once");
+    if (!option?.optionId) return cancelled;
+    activity.record("permission", "DSH \u5B8C\u5168\u8BBF\u95EE \xB7 \u672C\u6B21\u64CD\u4F5C\u653E\u884C", request.sessionKey);
+    return { outcome: { outcome: "selected", optionId: option.optionId } };
+  }
+  if (policy.approval !== "ask") return cancelled;
+  return Promise.resolve(activity.request(request)).then((result) => {
+    const current = read();
+    return current.mode === policy.mode && current.approval === "ask" ? result : cancelled;
+  });
 }
 var Activity = class {
   constructor(timeoutMs = 9e4) {
@@ -8736,6 +8764,7 @@ function apply(ctx) {
     cli,
     bridge,
     nativeToolPolicy: () => manager?.settings?.nativeToolPolicy === "block" ? "block" : "allow",
+    onPermission: (request) => cliDecision(ctx, activity, request),
     onActivity: (event) => activity.tool(event)
   });
   manager = new AccountManager({

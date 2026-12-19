@@ -11,7 +11,7 @@ import { setUpstreamFetch } from './magpie/http.mjs'
 import { AccountManager } from './accounts.js'
 import { AcpManager } from './acp.js'
 import { DoubaoCli } from './cli.js'
-import { Activity, sessionPolicy } from './activity.js'
+import { Activity, sessionPolicy, cliDecision } from './activity.js'
 import { CliTrace } from './cli-trace.js'
 import { ToolBridge } from './tool-bridge.mjs'
 import { createDoubaoAdapterClass, ROUTE } from './adapter.js'
@@ -67,6 +67,7 @@ export function apply(ctx) {
   const acp = new AcpManager({
     logger, cli, bridge,
     nativeToolPolicy: () => manager?.settings?.nativeToolPolicy === 'block' ? 'block' : 'allow',
+    onPermission: request => cliDecision(ctx, activity, request),
     onActivity: event => activity.tool(event),
   })
   manager = new AccountManager({

@@ -6,7 +6,7 @@
 
 在 DSH 中直接使用官方豆包 CLI 与豆包网页账号，无需 API Key，也不需要中间网关。
 
-[![Release](https://img.shields.io/badge/release-dsh--v1.1.0-2f6bff?style=flat-square)](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases/tag/dsh-v1.1.0)
+[![Release](https://img.shields.io/badge/release-dsh--v0.1.11-2f6bff?style=flat-square)](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases/tag/dsh-v0.1.11)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-plugin-17935a?style=flat-square)](https://github.com/NewbieCheng/magpie-doubao-work-auth/tree/dsh-doubao-work/dsh)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
@@ -21,7 +21,7 @@
 
 ## 安装
 
-从 [Releases](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases) 下载 `dsh-doubao-work-1.1.0.tgz`，然后执行：
+从 [Releases](https://github.com/NewbieCheng/magpie-doubao-work-auth/releases) 下载 `dsh-doubao-work-0.1.11.tgz`，然后执行：
 
 ```sh
 dsh plugin --profile desktop add "<归档的完整路径>"

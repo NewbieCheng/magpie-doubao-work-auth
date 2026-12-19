@@ -105,7 +105,10 @@ export class AcpManager {
       return {
         id, name: `${item.name || raw} · CLI`, transport: 'acp', acpModelId: raw, code: 'doubao-cli',
         levels: [...(item.levels ?? [])], defaultEffort: item.defaultEffort,
-        context: item.contextWindow, contextWindow: item.contextWindow,
+        // DSH-side default: advertise at least 1M for CLI models too. The CLI's
+        // reported value (usually 256K) remains a lower bound; users may override.
+        context: Math.max(Number(item.contextWindow) || 0, 1_000_000),
+        contextWindow: Math.max(Number(item.contextWindow) || 0, 1_000_000),
       }
     })
   }
@@ -122,9 +125,9 @@ export class AcpManager {
   }
 
   /**
-   * Official native tools are never allowed to bypass DSH. Our bridged MCP calls
-   * are allowed at the CLI permission layer; their real approval happens inside
-   * DSH's tools.execute. Native CLI tools are denied or ignored for read-only calls.
+   * Bridged MCP calls are allowed at the CLI layer; DSH's tools.execute owns
+   * approval. Native CLI tools follow the live DSH session policy: full access
+   * allows immediately, ask mode relays to the approval panel, other modes cancel.
    */
   async permission(entry, params) {
     const turn = entry.turn
@@ -134,6 +137,14 @@ export class AcpManager {
     if (!toolCall?.toolCallId || !Array.isArray(options)) return denyPermission()
     const once = options.find(o => o?.kind === 'allow_once' && typeof o.optionId === 'string')
     if (this.isBridgeToolCall(toolCall) && once) return allowPermission(once.optionId)
+    // Non-bridge CLI tools are decided live by DSH. Full access + never-approve
+    // allows them immediately; ask modes relay to the approval panel; read-only
+    // presets without approval return cancelled. Never trust a stale grant.
+    if (typeof this.onPermission === 'function') {
+      return this.onPermission({
+        sessionKey: turn.sessionKey, cwd: turn.cwd, toolCall, options, signal: turn.signal,
+      })
+    }
     return denyPermission()
   }
 
@@ -295,8 +306,8 @@ export class AcpManager {
             const policy = typeof this.nativeToolPolicy === 'function' ? this.nativeToolPolicy() : this.nativeToolPolicy
             // Hybrid compatibility (default): let the CLI's own read/search tools
             // finish and remain visible as CLI activity. Native operations that
-            // require approval are still denied in permission(); only the strict
-            // bridge-only policy aborts on the first native tool notification.
+            // require approval follow DSH live permission policy in permission();
+            // only the strict bridge-only policy aborts on the first notification.
             if (policy === 'block') {
               return new ProviderError(`豆包 CLI 尝试调用原生工具「${label}」，已中止本轮；请仅通过 DSH 工具桥执行操作。`, 409, 'cli_native_tool_blocked')
             }

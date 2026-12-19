@@ -1044,7 +1044,8 @@ function PermissionRequests({ floating = false }) {
   if (floating && (inline || !pending.length)) return null
   return <div className={floating ? 'dbw-root dbw-permission-float' : undefined}>
     <section className="dbw-card dbw-permission" aria-label="豆包 CLI 权限请求">
-      <h3 role="status">豆包 CLI · {pending.length ? `${pending.length} 项等待审批` : '暂无待审批请求'}</h3>
+      <h3 role="status">CLI 原生工具审批{pending.length ? ` · ${pending.length} 项等待确认` : ''}</h3>
+      {!pending.length ? <p className="dbw-card-sub">当前没有需要你确认的操作。写文件、运行命令等原生工具会遵循 DSH 当前会话的权限设置；完全访问模式下自动放行，需确认模式下才会出现在这里。</p> : null}
       {error ? <p role="alert" className="dbw-inline-error">{error}</p> : null}
       {(floating ? pending.slice(0, 1) : pending).map(item => <article key={item.id}>
         <strong>{item.title}</strong>
@@ -1070,8 +1071,8 @@ function ToolsTab({ cli, events, run, busy }) {
     ['off', '隐藏过程块', '只隐藏插件轨迹，不影响回答和工具。'],
   ]
   const policyOptions = [
-    ['allow', '允许只读搜索（默认）', 'CLI 可直接只读搜索；写操作和需审批请求仍拒绝。'],
-    ['block', '仅 DSH 工具桥（严格）', '出现任何 CLI 原生工具即中止本轮。'],
+    ['allow', '允许原生工具（默认）', '只读搜索可直接执行；写操作、命令等按 DSH 当前会话权限处理，完全访问时自动放行。'],
+    ['block', '仅 DSH 工具桥（严格）', '出现任何 CLI 原生工具即中止本轮，所有操作统一经 DSH 工具桥。'],
   ]
   const displayHint = displayOptions.find(([value]) => value === displayMode)?.[2]
   const policyHint = policyOptions.find(([value]) => value === policy)?.[2]
@@ -1097,13 +1098,13 @@ function ToolsTab({ cli, events, run, busy }) {
           <CliChevron />
         </span>
       </div>
-      <p className="dbw-setting-hint">{policyHint}DSH 工具始终经过审批桥。</p>
+      <p className="dbw-setting-hint">{policyHint}DSH 桥接工具始终由 DSH 权限系统执行。</p>
     </section>
     <details className="dbw-info-fold">
       <summary>工具桥与兼容说明</summary>
       <div className="dbw-info-body">
-        <p>DSH 工具经反向 MCP 桥由 DSH 审批执行；过程轨迹是只读旁路，不会创建或批准工具调用。</p>
-        <p>只转发当前代理获准的工具；取消、路由不符或未获准请求会被拒绝。模型切换、档位或提示变化会自动重连并保留上下文。</p>
+        <p>DSH 工具经反向 MCP 桥由 DSH 权限系统执行；CLI 原生工具同样读取当前会话权限。DSH 设为完全访问时两者均直接执行，不再逐项询问；其他档位只读或按需确认。过程轨迹只是只读旁路。</p>
+        <p>只转发当前代理获准的工具；取消、路由不符或未获准请求会被拒绝。需确认模式下，CLI 原生工具请求会在上方展示，超时未确认自动拒绝。模型切换、档位或提示变化会自动重连并保留上下文。</p>
       </div>
     </details>
     <EventList events={events} />
@@ -1691,7 +1692,7 @@ export function DoubaoWorkSection(props = {}) {
             <div className="dbw-logo"><BrandMark size={36} /></div>
             <div className="dbw-brand-text">
               <h2>豆包工作</h2>
-              <p>优先使用本机 CLI，也可单独连接网页版。</p>
+        <p>在 DeepSeek Harness 中直接使用豆包订阅模型，可选择本机 CLI 或独立网页账号接入。</p>
             </div>
           </div>
         )}
@@ -1779,7 +1780,7 @@ export function DoubaoWorkSection(props = {}) {
         {tab === 'diagnostics' ? <>
           <section className="dbw-card dbw-settings-card dbw-diag-card">
             <div className="dbw-card-head">
-            <div><h3>运行状态</h3><p className="dbw-card-sub">豆包工作 v1.1.0 · 官方 CLI 与网页版独立连接。</p></div>
+            <div><h3>运行状态</h3><p className="dbw-card-sub">豆包工作 v0.1.11 · 官方 CLI 与网页版独立连接。</p></div>
               <div className="dbw-card-actions">
                 <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>GitHub <ExternalIcon size={13} /></button>
               </div>

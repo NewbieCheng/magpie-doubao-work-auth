@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { AcpClient } from '../src/magpie/acp.mjs'
 import { attachPage } from '../src/magpie/cdp.mjs'
 import { parseModels, parseSsrModels, fallbackModels, markFellBack } from '../src/magpie/models.mjs'
+import { AcpManager } from '../src/acp.js'
 
 const model = (key, name, extra = {}) => ({
   item_id: 10001, model_item_key: key, name, agent_mode: 1,
@@ -82,4 +83,30 @@ test('0.6.0-rc.2: AcpClient reuses an already-open session without another sessi
   assert.equal(client.openSessions.size, 0, 'stopping process clears open sessions')
   await client.loadSession('old-session', '/tmp')
   assert.equal(calls.filter(([method]) => method === 'session/load').length, 2, 'a new process may load it again')
+})
+
+test('0.1.11: native CLI permission asks live DSH policy and does not bypass it', async () => {
+  const requests = []
+  const manager = new AcpManager({
+    exe: process.execPath,
+    onPermission: async request => {
+      requests.push(request)
+      return { outcome: { outcome: 'selected', optionId: 'allow-once' } }
+    },
+  })
+  const controller = new AbortController()
+  const turn = { sessionKey: 'session-1', cwd: '/workspace', acpId: 'acp-1', signal: controller.signal }
+  const params = {
+    sessionId: 'acp-1',
+    toolCall: { toolCallId: 't1', kind: 'execute', title: 'Run tests', rawInput: { command: 'npm test' } },
+    options: [{ kind: 'allow_once', optionId: 'allow-once' }, { kind: 'reject_once', optionId: 'reject-once' }],
+  }
+  const result = await manager.permission({ turn, acpId: 'acp-1' }, params)
+  assert.equal(result.outcome.optionId, 'allow-once')
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].sessionKey, 'session-1')
+  assert.equal(requests[0].cwd, '/workspace')
+  assert.equal(requests[0].toolCall.toolCallId, 't1')
+  const denied = new AcpManager({ exe: process.execPath })
+  assert.equal((await denied.permission({ turn, acpId: 'acp-1' }, params)).outcome.outcome, 'cancelled')
 })
