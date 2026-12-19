@@ -1,6 +1,6 @@
 import React, { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import cssText from './client.css'
-import doubaoAvatarUrl from './assets/doubao-avatar.svg'
+import doubaoAvatarUrl from './assets/doubao-avatar.png'
 import {
   CLI_TOOL_STEP_NODE_KIND, CLI_TRACE_NODE_KIND, CLI_TRACE_RECORD,
   buildCliTracePhases, foldCliTrace, foldCliToolStep,
@@ -1027,31 +1027,41 @@ function PermissionRequests({ floating = false }) {
 function ToolsTab({ cli, events, run, busy }) {
   const policy = cli?.nativeToolPolicy === 'block' ? 'block' : 'allow'
   const displayMode = normalizeCliActivityDisplay(cli?.cliActivityDisplay)
+  const displayOptions = [
+    ['native', '原生折叠（默认）', '每个工具一行，实时显示进度；完成后自动收起。'],
+    ['cards', '独立工具卡', '每个工具一张小卡片，单独展开查看。'],
+    ['panel', '完整时间线', '整轮聚合详情，保留阶段耗时，适合排查。'],
+    ['off', '隐藏过程块', '只隐藏插件轨迹，不影响回答和工具。'],
+  ]
+  const policyOptions = [
+    ['allow', '允许只读搜索（默认）', 'CLI 可直接只读搜索；写操作和需审批请求仍拒绝。'],
+    ['block', '仅 DSH 工具桥（严格）', '出现任何 CLI 原生工具即中止本轮。'],
+  ]
+  const displayHint = displayOptions.find(([value]) => value === displayMode)?.[2]
+  const policyHint = policyOptions.find(([value]) => value === policy)?.[2]
   return <>
     <PermissionRequests />
     <section className="dbw-card dbw-settings-card">
-      <h3>CLI 活动显示</h3>
-      <p className="dbw-card-sub">只影响主对话过程块的排版，真实思考仍由 DSH 原生区域显示。</p>
-      {[
-        ['native', '原生折叠（默认）', '每个工具一行，实时显示进度；完成后自动收起。'],
-        ['cards', '独立工具卡', '每个工具一张小卡片，单独展开查看。'],
-        ['panel', '完整时间线', '整轮聚合详情，保留阶段耗时，适合排查。'],
-        ['off', '隐藏过程块', '只隐藏插件轨迹，不影响回答和工具。'],
-      ].map(([value, label, hint]) => <label key={value} className="dbw-mode dbw-tool-choice" data-selected={displayMode === value ? 'true' : undefined}>
-        <input type="radio" name="dbw-cli-display" checked={displayMode === value} disabled={!cli || !!busy} onChange={() => run('activity-display', { mode: value })} />
-        <span><strong>{label}</strong><small>{hint}</small></span>
-      </label>)}
-    </section>
-    <section className="dbw-card dbw-settings-card">
-      <h3>原生工具兼容</h3>
-      <p className="dbw-card-sub">决定 CLI 自己执行工具的边界，DSH 工具始终经过审批桥。</p>
-      {[
-        ['allow', '允许只读搜索（默认）', 'CLI 可直接只读搜索；写操作和需审批请求仍拒绝。'],
-        ['block', '仅 DSH 工具桥（严格）', '出现任何 CLI 原生工具即中止本轮。'],
-      ].map(([value, label, hint]) => <label key={value} className="dbw-mode dbw-tool-choice" data-selected={policy === value ? 'true' : undefined}>
-        <input type="radio" checked={policy === value} disabled={!cli || !!busy} onChange={() => run('native-tools', { policy: value })} />
-        <span><strong>{label}</strong><small>{hint}</small></span>
-      </label>)}
+      <div className="dbw-setting-row">
+        <div><h3>CLI 活动显示</h3><p>主对话过程块的排版。</p></div>
+        <span className="dbw-select-field">
+          <select aria-label="CLI 活动显示" value={displayMode} disabled={!cli || !!busy} onChange={event => run('activity-display', { mode: event.target.value })}>
+            {displayOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          <CliChevron />
+        </span>
+      </div>
+      <p className="dbw-setting-hint">{displayHint}真实思考仍由 DSH 原生区域显示。</p>
+      <div className="dbw-setting-row dbw-setting-row--divided">
+        <div><h3>原生工具兼容</h3><p>CLI 自己执行工具的边界。</p></div>
+        <span className="dbw-select-field">
+          <select aria-label="原生工具兼容" value={policy} disabled={!cli || !!busy} onChange={event => run('native-tools', { policy: event.target.value })}>
+            {policyOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          <CliChevron />
+        </span>
+      </div>
+      <p className="dbw-setting-hint">{policyHint}DSH 工具始终经过审批桥。</p>
     </section>
     <details className="dbw-info-fold">
       <summary>工具桥与兼容说明</summary>
@@ -1733,7 +1743,7 @@ export function DoubaoWorkSection(props = {}) {
         {tab === 'diagnostics' ? <>
           <section className="dbw-card dbw-settings-card dbw-diag-card">
             <div className="dbw-card-head">
-              <div><h3>运行状态</h3><p className="dbw-card-sub">豆包工作 v1.0.0 · 官方 CLI 与网页版独立连接。</p></div>
+            <div><h3>运行状态</h3><p className="dbw-card-sub">豆包工作 v1.0.1 · 官方 CLI 与网页版独立连接。</p></div>
               <div className="dbw-card-actions">
                 <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>GitHub <ExternalIcon size={13} /></button>
               </div>

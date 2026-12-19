@@ -1,4 +1,4 @@
-# Full CLI Trace（v1.0.0）
+# Full CLI Trace（v1.0.1）
 
 这张「豆包 CLI 内部活动」卡片是对官方 CLI 主调用的**只读旁路重建**。它不产生 DSH `tool/call`、没有审批按钮、不进入模型上下文，也不能把 CLI 原生执行变成由 DSH 审批的执行。
 

@@ -1718,3 +1718,43 @@
   .dbw-detail-stats { grid-template-columns: 1fr; }
   .dbw-detail-adjust { width: 100%; justify-content: center; }
 }
+
+/* v1.0.1: compact dropdown settings and aligned one-row actions. */
+.dbw-detail-head { flex-wrap: nowrap; align-items: flex-start; }
+.dbw-detail-title { flex: 1 1 auto; min-width: 0; }
+.dbw-detail-adjust { flex: 0 0 auto; white-space: nowrap; }
+.dbw-detail-adjust .dbw-cli-chevron-svg { transition: transform 150ms ease; }
+.dbw-setting-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; min-width: 0;
+}
+.dbw-setting-row h3 { color: var(--dbw-text); font-size: 13px; font-weight: 610; line-height: 1.4; }
+.dbw-setting-row p { margin-top: 1px !important; color: var(--dbw-text-2); font-size: 11.3px; line-height: 1.5; }
+.dbw-setting-row--divided { margin-top: 11px; padding-top: 11px; border-top: 1px solid var(--dbw-border); }
+.dbw-select-field { position: relative; flex: 0 0 auto; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
+.dbw-select-field select {
+  appearance: none; -webkit-appearance: none; width: 100%; min-width: 170px; max-width: 230px; height: 32px;
+  padding: 0 30px 0 10px; border: 1px solid var(--dbw-border-2); border-radius: 8px;
+  background: var(--dbw-surface); color: var(--dbw-text); font-family: inherit; font-size: 12px; font-weight: 520; line-height: 1;
+  text-overflow: ellipsis; cursor: pointer; transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+.dbw-select-field select:hover:not(:disabled) { border-color: color-mix(in srgb, var(--dbw-accent) 36%, var(--dbw-border)); background: color-mix(in srgb, var(--dbw-accent) 3%, var(--dbw-surface)); }
+.dbw-select-field select:focus-visible { outline: none; border-color: var(--dbw-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dbw-accent) 12%, transparent); }
+.dbw-select-field select:disabled { opacity: 0.5; cursor: default; }
+.dbw-select-field option { background: var(--dbw-surface); color: var(--dbw-text); }
+.dbw-select-field > .dbw-cli-chevron-svg {
+  position: absolute; right: 10px; top: 50%; width: 13px; height: 13px; margin-top: -6.5px;
+  color: var(--dbw-text-3); pointer-events: none;
+}
+.dbw-setting-hint {
+  margin-top: 7px !important; padding: 6px 9px; border-radius: 7px;
+  background: color-mix(in srgb, var(--dbw-base) 44%, var(--dbw-surface));
+  color: var(--dbw-text-2); font-size: 11px; line-height: 1.55;
+}
+@media (max-width: 560px) {
+  .dbw-detail-head { flex-wrap: wrap; }
+  .dbw-setting-row { align-items: stretch; flex-direction: column; gap: 7px; }
+  .dbw-select-field, .dbw-select-field select { width: 100%; max-width: none; }
+}
+@media (max-width: 430px) {
+  .dbw-detail-adjust { width: 100%; justify-content: center; }
+}

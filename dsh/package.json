@@ -1,10 +1,10 @@
 {
   "name": "dsh-doubao-work",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Doubao models in DeepSeek Harness with native ACP sessions, a step-bound reverse MCP tool bridge into DSH, multi-account web quota and CLI channels.",
   "type": "module",
   "main": "./dist/index.js",
-  "icon": "./icon.svg",
+  "icon": "./icon.png",
   "license": "MIT",
   "exports": {
     ".": "./dist/index.js",
@@ -12,7 +12,7 @@
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg"
+    "./icon": "./icon.png"
   },
   "files": [
     "dist",
@@ -20,7 +20,7 @@
     "src/magpie/NOTICE.md",
     "locale/*.json",
     "docs",
-    "icon.svg",
+    "icon.png",
     "cordis.patch.yml",
     "README.md",
     "LICENSE",
