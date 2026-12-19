@@ -204,6 +204,7 @@ export class AccountManager {
       // Hybrid compatibility is the default: CLI-native read/search tools may
       // run inside the CLI; native requests that need approval are still denied.
       nativeToolPolicy: settings?.nativeToolPolicy === 'block' ? 'block' : 'allow',
+      cliActivityDisplay: ['native', 'cards', 'panel', 'off'].includes(settings?.cliActivityDisplay) ? settings.cliActivityDisplay : 'native',
       channels: { cli: settings?.channels?.cli !== false, web: settings?.channels?.web !== false },
       disabledAccounts: Array.isArray(settings?.disabledAccounts) ? settings.disabledAccounts.filter(x => typeof x === 'string') : [],
       hiddenByAccount: { ...settings?.hiddenByAccount },
@@ -1048,7 +1049,7 @@ export class AccountManager {
     }
     return {
       ok: true,
-      version: '0.9.0',
+      version: '1.0.0',
       channels: { ...this.settings.channels },
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),

@@ -9,7 +9,7 @@ POST 请求必须带 `Content-Type: application/json`，请求体是 JSON 对象
 ```json
 {
   "ok": true,
-  "version": "0.9.0",
+  "version": "1.0.0",
   "loggedIn": true,
   "account": {
     "uid": "1234567890",
@@ -39,7 +39,8 @@ POST 请求必须带 `Content-Type: application/json`，请求体是 JSON 对象
     "updatedAt": 1766000000000,
     "error": null,
     "loginRequired": false,
-    "autoApprove": false
+    "autoApprove": false,
+    "cliActivityDisplay": "native"
   }
 }
 ```
@@ -55,6 +56,7 @@ POST 请求必须带 `Content-Type: application/json`，请求体是 JSON 对象
 - CLI 文本流中的 `[Image](https://…png|jpg|webp|gif|avif…)` 规范为 Markdown 图片 `![Image](…)` 后交给 DSH；只转换 URL 路径为图片扩展（可带 `~` 变换后缀）的显式图片链接，不改写推理、工具调用、普通超链接或已存在的 `![]`。图片由浏览器从远程 HTTPS 地址加载。
 - `GET /cli` 返回 `cli` 与 `diagnostics`，扫码期间可带临时二维码；`GET /cli/pending` 仅提供审批请求。`POST /cli/login|cancel|refresh|logout` 控制官方登录；`POST /cli/permission` 接受 `{id,allow:boolean}`，每个请求只消费一次。旧 `POST /cli/mode` 返回 410，不再切换提示词工具模式。
 - `accounts` 列出网页账号；`POST /accounts/switch` 和 `POST /accounts/remove` 接受 `{uid}`。
+- `acp`/`cli` 状态对象含 `cliActivityDisplay ∈ native | cards | panel | off`，默认 `native`（原生 DSH 风格逐工具折叠过程）。`POST /cli/activity-display` 接受 `{mode}`，校验后持久化到插件设置并返回最新 `snapshot`；客户端收到响应立即更新所有已挂载活动节点。`native` 只显示原生风格过程块；`cards` 隐藏整轮聚合块、每个工具独立节点（kind `doubao-cli-tool-step`）单独显示；`panel` 显示完整聚合详情；`off` 隐藏全部插件活动节点。该偏好不改变工具权限、模型行为或历史记录。
 
 ## POST `/login/browser`
 

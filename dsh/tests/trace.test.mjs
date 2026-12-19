@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CLI_TRACE_RECORD, buildCliTracePhases, foldCliTrace,
+  CLI_TRACE_RECORD, buildCliTracePhases, foldCliTrace, foldCliToolStep,
+  toolActionSummary, toolCleanDetails, toolDisplayName, toolIconKind,
 } from '../src/cli-trace-state.mjs'
 import {
   CliTrace, MAX_TRACE_TEXT, clipTraceText, redactSensitiveText, redactTraceText,
@@ -262,4 +263,78 @@ test('CliTrace records thoughts verbatim (redacted), every tool transition, answ
   const unavailable = await failed.begin('session-one')
   assert.equal(unavailable.update, undefined)
   assert.equal(await unavailable.finish(), false)
+})
+
+test('per-tool projection creates and updates only its own tool; terminal finish closes unresolved tools as cancelled', () => {
+  let step = foldCliToolStep(undefined, {
+    phase: 'tool', traceId: 'trace-step', at: 5000, tool: { id: 'native-1', title: '继续处理任务中', kind: 'read', status: 'in_progress' },
+  }, { seq: 41, time: 5000 })
+  assert.equal(step.seq, 41)
+  assert.equal(step.tools.length, 1)
+  assert.equal(step.tools[0].startedAt, 5000)
+  step = foldCliToolStep(step, {
+    phase: 'tool', traceId: 'trace-step', at: 5808, stepStart: false,
+    tool: { id: 'native-1', local: { name: 'PowerShell', callId: 'local-1', input: { command: 'Get-ChildItem' } } },
+  }, { seq: 42, time: 5808 })
+  assert.equal(step.tools.length, 1)
+  assert.equal(step.tools[0].local.name, 'PowerShell')
+  assert.equal(step.tools[0].durationMs, undefined)
+  step = foldCliToolStep(step, {
+    phase: 'tool', traceId: 'trace-step', at: 6400,
+    tool: { id: 'native-1', title: '已继续处理任务', status: 'completed', output: 'done' },
+  }, { seq: 43, time: 6400 })
+  assert.equal(step.tools[0].durationMs, 1400)
+  assert.equal(step.tools[0].local.name, 'PowerShell')
+  assert.equal(step.tools[0].output, 'done')
+  assert.equal(step.tools[0].history.length, 2)
+  assert.equal(foldCliToolStep(step, { phase: 'thought', text: 'x' }), step)
+  // A turn ending while a tool is still running must not leave a spinner forever.
+  const running = foldCliToolStep(undefined, {
+    phase: 'tool', traceId: 'trace-live', at: 1000, tool: { id: 't', title: '正在读取', kind: 'read', status: 'in_progress' },
+  }, { seq: 7, time: 1000 })
+  const cancelled = foldCliToolStep(running, { phase: 'tool', traceId: 'trace-live', at: 2500, tool: { id: 't', status: 'cancelled' } }, { seq: 8, time: 2500 })
+  assert.equal(cancelled.tools[0].status, 'cancelled')
+  assert.equal(cancelled.tools[0].durationMs, 1500)
+})
+
+test('native-style presentation prefers real tool names, maps inaccurate ACP kinds by real tool, and removes empty/duplicate results', () => {
+  const powershell = {
+    title: '继续处理任务', kind: 'read', status: 'completed', summary: '',
+    local: {
+      name: 'PowerShell', input: { command: 'Get-ChildItem -Force\r\nSelect-Object Name' },
+      output: { content: { stdout: 'files' }, meta: { exit_code: 0 } },
+    },
+    output: '', content: [], locations: [],
+  }
+  assert.equal(toolDisplayName(powershell), 'PowerShell')
+  assert.equal(toolIconKind(powershell), 'terminal')
+  assert.equal(toolActionSummary(powershell), 'Get-ChildItem -Force')
+  let clean = toolCleanDetails(powershell)
+  assert.deepEqual(clean.input, { command: 'Get-ChildItem -Force\r\nSelect-Object Name' })
+  assert.deepEqual(clean.result, { stdout: 'files' })
+  assert.equal(clean.error, undefined)
+  assert.equal(clean.locations, undefined)
+  assert.deepEqual(clean.localMeta, { exit_code: 0 })
+  const search = { title: '搜索相关工具', kind: 'other', local: { name: 'tool_search', input: { query: '积分 余额' } } }
+  assert.equal(toolIconKind(search), 'tools')
+  assert.equal(toolActionSummary(search), '积分 余额')
+  assert.equal(toolDisplayName(search), 'tool_search')
+  const grep = { title: '正在查找', kind: 'read', local: { name: 'Grep', input: { pattern: 'credits?|balance', path: 'src' } } }
+  assert.equal(toolIconKind(grep), 'search')
+  assert.equal(toolActionSummary(grep), 'credits?|balance')
+  const read = { title: '读取文件内容', kind: 'read', output: 'hello', content: [{ type: 'content', content: { type: 'text', text: 'hello' } }] }
+  assert.equal(toolIconKind(read), 'read')
+  assert.equal(toolActionSummary(read), '')
+  assert.equal(toolCleanDetails(read).result, 'hello')
+  const empty = toolCleanDetails({ title: '搜索相关工具', status: 'completed', output: '   ', content: [], locations: [], extra: {}, error: '' })
+  assert.equal(empty.result, undefined)
+  assert.equal(empty.input, undefined)
+  assert.equal(empty.locations, undefined)
+  assert.equal(empty.extra, undefined)
+  assert.equal(empty.error, undefined)
+  const failed = toolCleanDetails({ status: 'failed', error: 'permission denied', history: [
+    { at: 1, title: '正在执行', status: 'in_progress' }, { at: 2, title: '正在执行', status: 'completed' }, { at: 3, title: '执行失败', status: 'failed' },
+  ] })
+  assert.equal(failed.error, 'permission denied')
+  assert.equal(failed.transitions.length, 3)
 })

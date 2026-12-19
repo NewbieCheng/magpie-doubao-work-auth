@@ -8,13 +8,15 @@
  */
 export const CLI_TRACE_RECORD = 'plugin:dsh-doubao-work/cli-activity'
 export const CLI_TRACE_NODE_KIND = 'doubao-cli-activity'
+export const CLI_TOOL_STEP_NODE_KIND = 'doubao-cli-tool-step'
+export const CLI_ACTIVITY_DISPLAY_MODES = Object.freeze(['native', 'cards', 'panel', 'off'])
 export const CLI_TRACE_VERSION = 2
 export const CLI_TRACE_MAX_TOOLS = 64
 export const CLI_TRACE_MAX_THOUGHTS = 512
 export const CLI_TRACE_MAX_PLANS = 64
 
 export const CLI_TOOL_KINDS = Object.freeze(['read', 'search', 'execute', 'edit', 'delete', 'move', 'fetch', 'other'])
-export const CLI_TOOL_STATUSES = Object.freeze(['pending', 'in_progress', 'completed', 'failed'])
+export const CLI_TOOL_STATUSES = Object.freeze(['pending', 'in_progress', 'completed', 'failed', 'cancelled'])
 export const CLI_TRACE_STATUSES = Object.freeze(['completed', 'failed', 'cancelled'])
 export const CLI_TOOL_DETAIL_KEYS = Object.freeze(['summary', 'input', 'output', 'content', 'locations', 'extra', 'error', 'local'])
 
@@ -115,7 +117,7 @@ export function foldCliTrace(state, payload, meta = {}) {
   if (CLI_TOOL_STATUSES.includes(incoming.status) && incoming.status !== previous.status) {
     next.status = incoming.status
     changed = true
-    if (incoming.status === 'completed' || incoming.status === 'failed') {
+    if (incoming.status === 'completed' || incoming.status === 'failed' || incoming.status === 'cancelled') {
       const started = next.startedAt ?? at
       next.endedAt = Math.max(started, at)
       next.durationMs = Math.max(0, next.endedAt - started)
@@ -144,6 +146,127 @@ export function foldCliTrace(state, payload, meta = {}) {
     ? [...state.tools, next]
     : state.tools.map((tool, i) => i === index ? next : tool)
   return { ...state, tools }
+}
+
+/**
+ * Per-tool projection for independent native-style cards. Each ACP tool is
+ * its own node; later updates (including live local-trajectory enrichment)
+ * only change that tool. begin/finish events never create extra step nodes.
+ */
+export function foldCliToolStep(state, payload, meta = {}) {
+  if (!payload || payload.phase !== 'tool' || !payload.tool?.id) return state
+  if (!state) {
+    const at = finite(meta.time) ?? finite(payload.at) ?? 0
+    const base = {
+      seq: finite(meta.seq) ?? 0, traceId: payload.traceId, model: '', startedAt: at,
+      status: 'running', tools: [], thoughts: [], plans: [], answer: { chars: 0 },
+    }
+    return foldCliTrace(base, payload, meta)
+  }
+  return foldCliTrace(state, payload, meta)
+}
+
+function meaningful(value) {
+  if (value === undefined || value === null) return false
+  if (typeof value === 'string') return value.trim().length > 0
+  if (Array.isArray(value)) return value.some(meaningful)
+  if (typeof value === 'object') return Object.values(value).some(meaningful)
+  return true
+}
+
+export function isMeaningfulTraceValue(value) {
+  return meaningful(value)
+}
+
+function firstText(value) {
+  if (typeof value === 'string') return value.trim()
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = firstText(item)
+      if (found) return found
+    }
+    return ''
+  }
+  if (value && typeof value === 'object') {
+    for (const key of ['text', 'content', 'message']) {
+      if (Object.hasOwn(value, key)) {
+        const found = firstText(value[key])
+        if (found) return found
+      }
+    }
+  }
+  return ''
+}
+
+function singleLine(value, max = 180) {
+  if (value === undefined || value === null) return ''
+  const text = typeof value === 'string' ? value : (() => { try { return JSON.stringify(value) } catch { return String(value) } })()
+  const line = text.split(/\r?\n/).map(item => item.trim()).find(Boolean) || ''
+  const compact = line.replace(/\s+/g, ' ')
+  return compact.length > max ? `${compact.slice(0, max - 1)}…` : compact
+}
+
+/** Actual local tool name when available; ACP's human title is only a fallback. */
+export function toolDisplayName(tool) {
+  return singleLine(tool?.local?.name, 80) || singleLine(tool?.title, 120) || 'CLI 工具'
+}
+
+/** Native-style action summary derived only from actual tool arguments or title. */
+export function toolActionSummary(tool) {
+  const name = String(tool?.local?.name || '').toLowerCase()
+  const input = tool?.local?.input ?? tool?.input
+  const fields = (() => {
+    if (/tool_search|search.*tool|工具/.test(name)) return ['query', 'keywords', 'description', 'pattern']
+    if (/powershell|pwsh|terminal|shell|bash|exec|command/.test(name)) return ['command', 'cmd', 'script', 'commandLine', 'description']
+    if (/grep|glob|search|find/.test(name)) return ['pattern', 'query', 'glob', 'path', 'directory', 'file_path', 'description']
+    if (/read|view|open/.test(name)) return ['file_path', 'filePath', 'path', 'filename', 'offset', 'description']
+    if (/edit|write|patch|replace/.test(name)) return ['file_path', 'filePath', 'path', 'description']
+    return ['description', 'command', 'cmd', 'query', 'pattern', 'file_path', 'filePath', 'path', 'url', 'agent']
+  })()
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    for (const field of fields) {
+      if (!Object.hasOwn(input, field) || !meaningful(input[field])) continue
+      return singleLine(input[field])
+    }
+  } else if (typeof input === 'string' && input.trim()) {
+    return singleLine(input)
+  }
+  if (meaningful(tool?.summary)) return singleLine(tool.summary)
+  return ''
+}
+
+/** Icon family follows the real tool name; ACP kind can be imprecise (e.g. PowerShell as read). */
+export function toolIconKind(tool) {
+  const name = String(tool?.local?.name || '').toLowerCase()
+  if (name) {
+    if (/tool_search|search.*tool|工具/.test(name)) return 'tools'
+    if (/powershell|pwsh|terminal|shell|bash|exec|command/.test(name)) return 'terminal'
+    if (/grep|glob|search|find/.test(name)) return 'search'
+    if (/read|view|open/.test(name)) return 'read'
+    if (/edit|write|patch|replace/.test(name)) return 'edit'
+    if (/web|fetch|http|browser/.test(name)) return 'web'
+    return 'tool'
+  }
+  return { read: 'read', search: 'search', execute: 'terminal', edit: 'edit', delete: 'edit', move: 'edit', fetch: 'web' }[tool?.kind] || 'tool'
+}
+
+/**
+ * Clean, deduplicated view of a tool's evidence. Empty arrays/objects/strings
+ * are omitted; rawOutput and ACP content wrappers collapse to one result.
+ */
+export function toolCleanDetails(tool) {
+  const input = meaningful(tool?.local?.input) ? tool.local.input : (meaningful(tool?.input) ? tool.input : undefined)
+  const localResult = meaningful(tool?.local?.output?.content) ? tool.local.output.content : undefined
+  const acpResult = meaningful(tool?.output) ? tool.output : undefined
+  const contentResult = firstText(tool?.content)
+  const result = localResult !== undefined ? localResult : (acpResult !== undefined ? acpResult : (contentResult || undefined))
+  const error = meaningful(tool?.error) ? tool.error : undefined
+  const locations = meaningful(tool?.locations) ? tool.locations : undefined
+  const extra = meaningful(tool?.extra) ? tool.extra : undefined
+  const localMeta = meaningful(tool?.local?.output?.meta) ? tool.local.output.meta : undefined
+  const history = Array.isArray(tool?.history) ? tool.history : []
+  const transitions = history.filter((item, index) => index === 0 || item.status !== history[index - 1].status || item.title !== history[index - 1].title || item.kind !== history[index - 1].kind)
+  return { input, result, error, locations, extra, localMeta, transitions }
 }
 
 /**

@@ -4434,6 +4434,7 @@ var AccountManager = class {
       // Hybrid compatibility is the default: CLI-native read/search tools may
       // run inside the CLI; native requests that need approval are still denied.
       nativeToolPolicy: settings?.nativeToolPolicy === "block" ? "block" : "allow",
+      cliActivityDisplay: ["native", "cards", "panel", "off"].includes(settings?.cliActivityDisplay) ? settings.cliActivityDisplay : "native",
       channels: { cli: settings?.channels?.cli !== false, web: settings?.channels?.web !== false },
       disabledAccounts: Array.isArray(settings?.disabledAccounts) ? settings.disabledAccounts.filter((x) => typeof x === "string") : [],
       hiddenByAccount: { ...settings?.hiddenByAccount },
@@ -5235,7 +5236,7 @@ var AccountManager = class {
     };
     return {
       ok: true,
-      version: "0.9.0",
+      version: "1.0.0",
       channels: { ...this.settings.channels },
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
@@ -5358,7 +5359,7 @@ var AcpClient = class {
     try {
       const info = await this.request("initialize", {
         protocolVersion: 1,
-        clientInfo: { name: "dsh-doubao-work", version: "0.9.0" },
+        clientInfo: { name: "dsh-doubao-work", version: "1.0.0" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
       }, START_TIMEOUT_MS);
       if (this.child !== child || info?.protocolVersion !== 1) throw new ProviderError("CLI \u63E1\u624B\u5931\u8D25\u6216\u534F\u8BAE\u7248\u672C\u4E0D\u517C\u5BB9\u3002", 502, "acp_protocol_error");
@@ -6776,12 +6777,13 @@ import { randomUUID as randomUUID12 } from "node:crypto";
 
 // src/cli-trace-state.mjs
 var CLI_TRACE_RECORD = "plugin:dsh-doubao-work/cli-activity";
+var CLI_ACTIVITY_DISPLAY_MODES = Object.freeze(["native", "cards", "panel", "off"]);
 var CLI_TRACE_VERSION = 2;
 var CLI_TRACE_MAX_TOOLS = 64;
 var CLI_TRACE_MAX_THOUGHTS = 512;
 var CLI_TRACE_MAX_PLANS = 64;
 var CLI_TOOL_KINDS = Object.freeze(["read", "search", "execute", "edit", "delete", "move", "fetch", "other"]);
-var CLI_TOOL_STATUSES = Object.freeze(["pending", "in_progress", "completed", "failed"]);
+var CLI_TOOL_STATUSES = Object.freeze(["pending", "in_progress", "completed", "failed", "cancelled"]);
 var CLI_TRACE_STATUSES = Object.freeze(["completed", "failed", "cancelled"]);
 var CLI_TOOL_DETAIL_KEYS = Object.freeze(["summary", "input", "output", "content", "locations", "extra", "error", "local"]);
 var text = (value, max) => typeof value === "string" ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+/g, " ").replace(/[ \t]+/g, " ").trim().slice(0, max) : "";
@@ -6885,7 +6887,7 @@ function foldCliTrace(state, payload, meta = {}) {
   if (CLI_TOOL_STATUSES.includes(incoming.status) && incoming.status !== previous.status) {
     next.status = incoming.status;
     changed = true;
-    if (incoming.status === "completed" || incoming.status === "failed") {
+    if (incoming.status === "completed" || incoming.status === "failed" || incoming.status === "cancelled") {
       const started = next.startedAt ?? at;
       next.endedAt = Math.max(started, at);
       next.durationMs = Math.max(0, next.endedAt - started);
@@ -7233,11 +7235,12 @@ async function defaultLoadAppender() {
   return void 0;
 }
 var CliTrace = class {
-  constructor({ ctx, logger = console, loadAppender = defaultLoadAppender, localTrajectoryRoot } = {}) {
+  constructor({ ctx, logger = console, loadAppender = defaultLoadAppender, localTrajectoryRoot, localPollMs = 400 } = {}) {
     this.ctx = ctx;
     this.logger = logger;
     this.loadAppender = loadAppender;
     this.localRoot = localTrajectoryRoot === void 0 ? defaultLocalTrajectoryRoot() : localTrajectoryRoot;
+    this.localPollMs = Number.isFinite(localPollMs) && localPollMs >= 20 ? localPollMs : 400;
     this.appendPluginRecord = void 0;
     this.loading = void 0;
     this.active = /* @__PURE__ */ new Map();
@@ -7317,12 +7320,17 @@ var CliTrace = class {
         answerChars: 0,
         localPrompt: typeof prompt === "string" ? prompt : "",
         hasToolPolicy: Boolean(hasToolPolicy),
-        localBaseline
+        localBaseline,
+        localApplied: /* @__PURE__ */ new Map(),
+        localTimer: void 0,
+        localSyncing: false
       };
       this.active.set(key, active2);
+      this.startLocalSync(active2);
       return {
         update: (event) => this.onActivity(event),
-        finish: async (details = {}) => this.finish(active2, details)
+        finish: async (details = {}) => this.finish(active2, details),
+        syncLocal: () => this.syncLocalTrajectory(active2)
       };
     } catch (error) {
       this.warn(error);
@@ -7331,9 +7339,10 @@ var CliTrace = class {
   }
   /** Append one folded state transition; identical or failed no-ops never break the turn. */
   record(active2, payload) {
-    const next = foldCliTrace(active2.state, payload, { seq: active2.state?.seq, time: payload.at });
+    const outgoing = payload.phase === "tool" && payload.tool?.id && !Object.hasOwn(payload, "stepStart") ? { ...payload, stepStart: !(active2.state.tools ?? []).some((tool) => tool.id === payload.tool.id) } : payload;
+    const next = foldCliTrace(active2.state, outgoing, { seq: active2.state?.seq, time: payload.at });
     if (next === active2.state) return false;
-    const seq = this.append(active2.session, payload);
+    const seq = this.append(active2.session, outgoing);
     if (typeof seq !== "number") return false;
     active2.state = next;
     return true;
@@ -7400,16 +7409,27 @@ var CliTrace = class {
     const at = Date.now();
     return this.record(active2, { version: CLI_TRACE_VERSION, traceId: active2.traceId, phase: "tool", at, tool });
   }
+  startLocalSync(active2) {
+    if (!this.localRoot || !active2.localPrompt || active2.localTimer) return;
+    active2.localTimer = setInterval(() => this.syncLocalTrajectory(active2), this.localPollMs);
+    active2.localTimer.unref?.();
+  }
+  stopLocalSync(active2) {
+    if (active2.localTimer) clearInterval(active2.localTimer);
+    active2.localTimer = void 0;
+  }
   /**
-   * Add read-only details from the official CLI's own local trajectory to
-   * already-observed native CLI tools. This never creates a tool card of its
-   * own, never includes bridge calls and skips the whole enrichment when the
-   * local main-agent file cannot be matched unambiguously or call counts
-   * differ. That prevents showing one turn's arguments/result on another.
+   * Live read-only enrichment from the official CLI's local trajectory.
+   * Every poll re-reads only bytes appended after the baseline, and each local
+   * call may update from "call emitted" to "result available". Pairing is
+   * prefix-indexed ONLY while local native call count equals ACP native tool
+   * count; any mismatch waits/skips rather than attaching evidence to a
+   * different call. Already-persisted ACP observations are never rewritten.
    */
-  enrichFromLocalTrajectory(active2) {
-    if (!this.localRoot || !active2.localPrompt) return false;
+  syncLocalTrajectory(active2) {
+    if (!active2 || active2.finished || active2.localSyncing || !this.localRoot || !active2.localPrompt) return false;
     try {
+      active2.localSyncing = true;
       const nativeTools = Array.isArray(active2.state.tools) ? active2.state.tools : [];
       if (nativeTools.length === 0) return false;
       const local = readLocalTrajectoryTurn({
@@ -7431,17 +7451,24 @@ var CliTrace = class {
           input: call.input,
           ...call.output === void 0 ? {} : { output: call.output }
         };
+        const signature = JSON.stringify(detail);
+        if (active2.localApplied.get(call.id) === signature) continue;
         if (this.record(active2, {
           version: CLI_TRACE_VERSION,
           traceId: active2.traceId,
           phase: "tool",
           at: Date.now(),
           tool: { id: target.id, local: sanitizeTraceValue(detail) }
-        })) changed = true;
+        })) {
+          active2.localApplied.set(call.id, signature);
+          changed = true;
+        }
       }
       return changed;
     } catch {
       return false;
+    } finally {
+      active2.localSyncing = false;
     }
   }
   /** Called synchronously from the per-turn observer wired through AcpManager. */
@@ -7473,8 +7500,20 @@ var CliTrace = class {
   finish(active2, details = {}) {
     try {
       if (!active2 || active2.finished) return false;
+      this.stopLocalSync(active2);
       this.flushThought(active2);
-      this.enrichFromLocalTrajectory(active2);
+      this.syncLocalTrajectory(active2);
+      const finishAt = Date.now();
+      for (const tool of active2.state.tools ?? []) {
+        if (tool.status !== "in_progress" && tool.status !== "pending") continue;
+        this.record(active2, {
+          version: CLI_TRACE_VERSION,
+          traceId: active2.traceId,
+          phase: "tool",
+          at: finishAt,
+          tool: { id: tool.id, status: "cancelled" }
+        });
+      }
       active2.finished = true;
       if (this.active.get(active2.key) === active2) this.active.delete(active2.key);
       const at = Date.now();
@@ -7496,7 +7535,10 @@ var CliTrace = class {
     }
   }
   dispose() {
-    for (const active2 of this.active.values()) active2.finished = true;
+    for (const active2 of this.active.values()) {
+      active2.finished = true;
+      this.stopLocalSync(active2);
+    }
     this.active.clear();
   }
 };
@@ -8315,7 +8357,8 @@ function registerRoutes({ ctx, manager, cli, activity, route, logger = console }
     const state = {
       ...cli.status(),
       execution: "reverse-mcp",
-      nativeToolPolicy: manager.settings?.nativeToolPolicy === "block" ? "block" : "allow"
+      nativeToolPolicy: manager.settings?.nativeToolPolicy === "block" ? "block" : "allow",
+      cliActivityDisplay: ["native", "cards", "panel", "off"].includes(manager.settings?.cliActivityDisplay) ? manager.settings.cliActivityDisplay : "native"
     };
     if (state.loggedIn && manager.account?.uid && cli.identity === createHash8("sha256").update(String(manager.account.uid)).digest("hex")) {
       state.matchingWebUid = manager.account.uid;
@@ -8417,6 +8460,20 @@ function registerRoutes({ ctx, manager, cli, activity, route, logger = console }
               await manager.saveSettings();
             } catch (error) {
               manager.settings.nativeToolPolicy = previous;
+              throw error;
+            }
+          });
+          return sendJson2(res, 200, snapshot());
+        }
+        case "/cli/activity-display": {
+          if (!["native", "cards", "panel", "off"].includes(body.mode)) throw httpError(400, "\u65E0\u6548\u7684 CLI \u6D3B\u52A8\u663E\u793A\u65B9\u5F0F\u3002");
+          await manager._mutate(async () => {
+            const previous = manager.settings.cliActivityDisplay;
+            manager.settings.cliActivityDisplay = body.mode;
+            try {
+              await manager.saveSettings();
+            } catch (error) {
+              manager.settings.cliActivityDisplay = previous;
               throw error;
             }
           });

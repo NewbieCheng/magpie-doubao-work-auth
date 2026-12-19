@@ -62,6 +62,7 @@ export function registerRoutes({ ctx, manager, cli, activity, route, logger = co
       ...cli.status(),
       execution: 'reverse-mcp',
       nativeToolPolicy: manager.settings?.nativeToolPolicy === 'block' ? 'block' : 'allow',
+      cliActivityDisplay: ['native', 'cards', 'panel', 'off'].includes(manager.settings?.cliActivityDisplay) ? manager.settings.cliActivityDisplay : 'native',
     }
     if (state.loggedIn && manager.account?.uid && cli.identity === createHash('sha256').update(String(manager.account.uid)).digest('hex')) {
       state.matchingWebUid = manager.account.uid
@@ -161,6 +162,15 @@ export function registerRoutes({ ctx, manager, cli, activity, route, logger = co
             const previous = manager.settings.nativeToolPolicy
             manager.settings.nativeToolPolicy = body.policy
             try { await manager.saveSettings() } catch (error) { manager.settings.nativeToolPolicy = previous; throw error }
+          })
+          return sendJson(res, 200, snapshot())
+        }
+        case '/cli/activity-display': {
+          if (!['native', 'cards', 'panel', 'off'].includes(body.mode)) throw httpError(400, '无效的 CLI 活动显示方式。')
+          await manager._mutate(async () => {
+            const previous = manager.settings.cliActivityDisplay
+            manager.settings.cliActivityDisplay = body.mode
+            try { await manager.saveSettings() } catch (error) { manager.settings.cliActivityDisplay = previous; throw error }
           })
           return sendJson(res, 200, snapshot())
         }

@@ -30,7 +30,7 @@ await build({
   platform: 'browser',
   format: 'cjs',
   target: 'es2022',
-  loader: { '.css': 'text' },
+  loader: { '.css': 'text', '.svg': 'dataurl' },
   external: ['react'],
   outfile: 'dist/client.js',
   legalComments: 'none',

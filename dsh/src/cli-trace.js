@@ -184,11 +184,12 @@ async function defaultLoadAppender() {
 }
 
 export class CliTrace {
-  constructor({ ctx, logger = console, loadAppender = defaultLoadAppender, localTrajectoryRoot } = {}) {
+  constructor({ ctx, logger = console, loadAppender = defaultLoadAppender, localTrajectoryRoot, localPollMs = 400 } = {}) {
     this.ctx = ctx
     this.logger = logger
     this.loadAppender = loadAppender
     this.localRoot = localTrajectoryRoot === undefined ? defaultLocalTrajectoryRoot() : localTrajectoryRoot
+    this.localPollMs = Number.isFinite(localPollMs) && localPollMs >= 20 ? localPollMs : 400
     this.appendPluginRecord = undefined
     this.loading = undefined
     this.active = new Map()
@@ -256,11 +257,14 @@ export class CliTrace {
         thoughtBuffer: '', firstThoughtAt: undefined, lastThoughtAt: undefined,
         answerStartedAt: undefined, lastAnswerAt: undefined, answerChars: 0,
         localPrompt: typeof prompt === 'string' ? prompt : '', hasToolPolicy: Boolean(hasToolPolicy), localBaseline,
+        localApplied: new Map(), localTimer: undefined, localSyncing: false,
       }
       this.active.set(key, active)
+      this.startLocalSync(active)
       return {
         update: event => this.onActivity(event),
         finish: async (details = {}) => this.finish(active, details),
+        syncLocal: () => this.syncLocalTrajectory(active),
       }
     } catch (error) {
       this.warn(error)
@@ -270,9 +274,14 @@ export class CliTrace {
 
   /** Append one folded state transition; identical or failed no-ops never break the turn. */
   record(active, payload) {
-    const next = foldCliTrace(active.state, payload, { seq: active.state?.seq, time: payload.at })
+    // Explicitly mark the first persisted observation of each tool so the
+    // client can mount one independent step node without guessing on replay.
+    const outgoing = payload.phase === 'tool' && payload.tool?.id && !Object.hasOwn(payload, 'stepStart')
+      ? { ...payload, stepStart: !(active.state.tools ?? []).some(tool => tool.id === payload.tool.id) }
+      : payload
+    const next = foldCliTrace(active.state, outgoing, { seq: active.state?.seq, time: payload.at })
     if (next === active.state) return false
-    const seq = this.append(active.session, payload)
+    const seq = this.append(active.session, outgoing)
     if (typeof seq !== 'number') return false
     active.state = next
     return true
@@ -339,22 +348,37 @@ export class CliTrace {
     return this.record(active, { version: CLI_TRACE_VERSION, traceId: active.traceId, phase: 'tool', at, tool })
   }
 
+  startLocalSync(active) {
+    if (!this.localRoot || !active.localPrompt || active.localTimer) return
+    active.localTimer = setInterval(() => this.syncLocalTrajectory(active), this.localPollMs)
+    active.localTimer.unref?.()
+  }
+
+  stopLocalSync(active) {
+    if (active.localTimer) clearInterval(active.localTimer)
+    active.localTimer = undefined
+  }
+
   /**
-   * Add read-only details from the official CLI's own local trajectory to
-   * already-observed native CLI tools. This never creates a tool card of its
-   * own, never includes bridge calls and skips the whole enrichment when the
-   * local main-agent file cannot be matched unambiguously or call counts
-   * differ. That prevents showing one turn's arguments/result on another.
+   * Live read-only enrichment from the official CLI's local trajectory.
+   * Every poll re-reads only bytes appended after the baseline, and each local
+   * call may update from "call emitted" to "result available". Pairing is
+   * prefix-indexed ONLY while local native call count equals ACP native tool
+   * count; any mismatch waits/skips rather than attaching evidence to a
+   * different call. Already-persisted ACP observations are never rewritten.
    */
-  enrichFromLocalTrajectory(active) {
-    if (!this.localRoot || !active.localPrompt) return false
+  syncLocalTrajectory(active) {
+    if (!active || active.finished || active.localSyncing || !this.localRoot || !active.localPrompt) return false
     try {
+      active.localSyncing = true
       const nativeTools = Array.isArray(active.state.tools) ? active.state.tools : []
       if (nativeTools.length === 0) return false
       const local = readLocalTrajectoryTurn({
         root: this.localRoot, startedAt: active.startedAt, prompt: active.localPrompt,
         hasToolPolicy: active.hasToolPolicy, baseline: active.localBaseline, now: Date.now(),
       })
+      // During execution local records may briefly lead ACP. Wait for equality
+      // and do not guess by prefix; only a complete 1:1 native order is used.
       if (!local || local.calls.length !== nativeTools.length) return false
       let changed = false
       for (let i = 0; i < local.calls.length; i += 1) {
@@ -366,16 +390,23 @@ export class CliTrace {
           input: call.input,
           ...(call.output === undefined ? {} : { output: call.output }),
         }
+        const signature = JSON.stringify(detail)
+        if (active.localApplied.get(call.id) === signature) continue
         if (this.record(active, {
           version: CLI_TRACE_VERSION, traceId: active.traceId, phase: 'tool', at: Date.now(),
           tool: { id: target.id, local: sanitizeTraceValue(detail) },
-        })) changed = true
+        })) {
+          active.localApplied.set(call.id, signature)
+          changed = true
+        }
       }
       return changed
     } catch {
       // Local CLI files are an unstable optional enhancement; the ACP trace
       // already recorded the native tool and must finish normally on failure.
       return false
+    } finally {
+      active.localSyncing = false
     }
   }
 
@@ -409,8 +440,19 @@ export class CliTrace {
   finish(active, details = {}) {
     try {
       if (!active || active.finished) return false
+      this.stopLocalSync(active)
       this.flushThought(active)
-      this.enrichFromLocalTrajectory(active)
+      this.syncLocalTrajectory(active)
+      const finishAt = Date.now()
+      // ACP may end/cancel while a native tool is still "in_progress". Close
+      // those rows explicitly so per-tool cards never spin forever.
+      for (const tool of active.state.tools ?? []) {
+        if (tool.status !== 'in_progress' && tool.status !== 'pending') continue
+        this.record(active, {
+          version: CLI_TRACE_VERSION, traceId: active.traceId, phase: 'tool', at: finishAt,
+          tool: { id: tool.id, status: 'cancelled' },
+        })
+      }
       active.finished = true
       if (this.active.get(active.key) === active) this.active.delete(active.key)
       const at = Date.now()
@@ -429,7 +471,10 @@ export class CliTrace {
   }
 
   dispose() {
-    for (const active of this.active.values()) active.finished = true
+    for (const active of this.active.values()) {
+      active.finished = true
+      this.stopLocalSync(active)
+    }
     this.active.clear()
   }
 }

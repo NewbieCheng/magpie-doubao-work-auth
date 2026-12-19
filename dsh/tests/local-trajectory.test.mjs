@@ -116,13 +116,13 @@ test('local parser pairs parallel calls/results by id, filters bridge aliases an
   assert.doesNotMatch(JSON.stringify(calls), /secret-dsh/)
 })
 
-function traceSetup(t, calls) {
+function traceSetup(t, localPollMs = 60_000) {
   const files = makeFixture(t)
   const records = []
   let seq = 0
   const ctx = { get: name => name === 'sessions' ? { get: () => ({ id: 'session-one' }) } : undefined }
   const trace = new CliTrace({
-    ctx, localTrajectoryRoot: files.root,
+    ctx, localTrajectoryRoot: files.root, localPollMs,
     logger: { warn: () => { throw new Error('unexpected trace warning') } },
     loadAppender: async () => (_session, type, data) => {
       assert.equal(type, CLI_TRACE_RECORD)
@@ -180,4 +180,77 @@ test('CliTrace leaves ACP-only evidence intact when local trajectory calls do no
   await handle.finish({ status: 'completed' })
   assert.equal(records.some(record => record.tool?.local), false)
   assert.deepEqual(records.map(record => record.phase), ['begin', 'tool', 'tool', 'tool', 'tool', 'finish'])
+})
+
+test('live trace polling reveals real tool name/args during the run, then fills result once without duplicates', async t => {
+  const { files, records, trace } = traceSetup(t)
+  const prompt = '请查一下当前目录并汇报'
+  writeMainAssignment(files, prompt, true)
+  const handle = await trace.begin('session-one', { model: 'DeepSeek CLI', prompt, hasToolPolicy: true })
+  const native = (patch, extra = {}) => handle.update({ sessionKey: 'session-one', origin: 'native', ...extra, update: patch })
+  assert.equal(native({ sessionUpdate: 'tool_call', toolCallId: 'native-live', title: '继续处理任务中', kind: 'read', status: 'in_progress' }), true)
+  assert.equal(records.at(-1).stepStart, true)
+  const firstLine = { role: 'assistant', tool_calls: [{ id: 'local-live', type: 'function', function: { name: 'PowerShell', arguments: { command: 'Get-ChildItem -Force' } } }] }
+  fs.appendFileSync(files.mainTrajectory, jsonl([firstLine]))
+  assert.equal(handle.syncLocal(), true)
+  let localRecords = records.filter(record => record.tool?.local)
+  assert.equal(localRecords.length, 1)
+  assert.equal(localRecords[0].stepStart, false)
+  assert.equal(localRecords[0].tool.id, 'native-live')
+  assert.equal(localRecords[0].tool.local.name, 'PowerShell')
+  assert.deepEqual(localRecords[0].tool.local.input, { command: 'Get-ChildItem -Force' })
+  assert.equal(localRecords[0].tool.local.output, undefined)
+  // Identical poll while the result is not yet available emits nothing.
+  assert.equal(handle.syncLocal(), false)
+  assert.equal(native({ sessionUpdate: 'tool_call_update', toolCallId: 'native-live', title: '已继续处理任务', status: 'completed' }), true)
+  assert.equal(records.at(-1).stepStart, false)
+  fs.appendFileSync(files.mainTrajectory, jsonl([{ role: 'tool', tool_call_id: 'local-live', content: 'result body from CLI', extra: 1 }]))
+  assert.equal(handle.syncLocal(), true)
+  localRecords = records.filter(record => record.tool?.local)
+  assert.equal(localRecords.length, 2)
+  assert.equal(localRecords[1].tool.local.output.content, 'result body from CLI')
+  assert.equal(localRecords[1].tool.local.output.meta.extra, 1)
+  assert.equal(handle.syncLocal(), false)
+  assert.equal(await handle.finish({ status: 'completed' }), true)
+  assert.equal(records.filter(record => record.tool?.local).length, 2)
+  const final = foldCliTrace(undefined, records[0], { seq: 1, time: records[0].at })
+  let state = final
+  for (const record of records.slice(1)) state = foldCliTrace(state, record, { seq: 1, time: record.at })
+  assert.equal(state.tools.length, 1)
+  assert.equal(state.tools[0].local.name, 'PowerShell')
+  assert.equal(state.tools[0].local.output.content, 'result body from CLI')
+  assert.equal(state.tools[0].status, 'completed')
+  assert.ok(state.tools[0].durationMs >= 0)
+})
+
+test('live enhancement waits for exact local/ACP count and closes unfinished step on a failed turn', async t => {
+  const { files, records, trace } = traceSetup(t)
+  const prompt = '执行两个工具'
+  writeMainAssignment(files, prompt, true)
+  const handle = await trace.begin('session-one', { model: 'DeepSeek CLI', prompt, hasToolPolicy: true })
+  const native = patch => handle.update({ sessionKey: 'session-one', origin: 'native', update: patch })
+  native({ sessionUpdate: 'tool_call', toolCallId: 'native-a', title: '继续处理任务中', kind: 'read', status: 'in_progress' })
+  fs.appendFileSync(files.mainTrajectory, jsonl([
+    { role: 'assistant', tool_calls: [
+      { id: 'local-a', function: { name: 'PowerShell', arguments: { command: 'Get-Date' } } },
+      { id: 'local-b', function: { name: 'Read', arguments: { file_path: 'a.txt' } } },
+    ] },
+    { role: 'tool', tool_call_id: 'local-a', content: 'date' },
+  ]))
+  // Local has two calls, ACP has only one: never shift local-b onto native-a.
+  assert.equal(handle.syncLocal(), false)
+  assert.equal(records.some(record => record.tool?.local), false)
+  native({ sessionUpdate: 'tool_call', toolCallId: 'native-b', title: '读取文件内容', kind: 'read', status: 'in_progress' })
+  assert.equal(handle.syncLocal(), true)
+  const locals = records.filter(record => record.tool?.local).map(record => [record.tool.id, record.tool.local.name])
+  assert.deepEqual(locals, [['native-a', 'PowerShell'], ['native-b', 'Read']])
+  // native-b never receives a completion notification; finish closes it.
+  assert.equal(await handle.finish({ status: 'failed' }), true)
+  const cancellation = records.find(record => record.tool?.id === 'native-b' && record.tool?.status === 'cancelled')
+  assert.equal(cancellation.tool.id, 'native-b')
+  let state
+  for (const [index, record] of records.entries()) state = foldCliTrace(state, record, { seq: index, time: record.at })
+  assert.equal(state.status, 'failed')
+  assert.equal(state.tools[1].status, 'cancelled')
+  assert.ok(Number.isFinite(state.tools[1].durationMs))
 })
