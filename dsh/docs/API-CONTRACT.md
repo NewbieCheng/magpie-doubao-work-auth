@@ -9,7 +9,7 @@ POST 请求必须带 `Content-Type: application/json`，请求体是 JSON 对象
 ```json
 {
   "ok": true,
-  "version": "0.1.12",
+  "version": "0.1.13",
   "loggedIn": true,
   "account": {
     "uid": "1234567890",

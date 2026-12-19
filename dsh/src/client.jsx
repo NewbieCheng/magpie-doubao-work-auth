@@ -786,7 +786,6 @@ function ModelLimitsEditor({ model, saving, onSave }) {
         <button type="submit" className="dbw-btn dbw-btn--primary dbw-btn--small" disabled={saving}>
           {saving ? <Spinner size={13} /> : <CheckIcon size={13} />}{saving ? '保存中…' : '保存设置'}
         </button>
-        <small>{acp ? 'CLI 软预算，用于 DSH 上下文与本轮输出提示。' : '调整 DSH 上下文预算与上游 max_tokens。'}</small>
         <button type="button" className="dbw-link-btn dbw-reset-link" onClick={reset}
           disabled={saving || !custom}>恢复默认</button>
       </div>
@@ -922,7 +921,7 @@ function ModelsTab({ status, cli, modelsMeta, models, loading, error, busyModel,
                     </div>
                     <div className="dbw-detail-id">{selected.id}{selected.acpModelId ? ` · CLI：${selected.acpModelId}` : ''}</div>
                     {(levels.length > 0 || selected.defaultEffort) ? <div className="dbw-detail-effort">
-                      {selected.defaultEffort ? <span>默认档位 <strong>{EFFORT_NAMES[selected.defaultEffort] || selected.defaultEffort}</strong></span> : <span>支持档位</span>}
+                      {selected.defaultEffort ? <span>默认 <strong>{EFFORT_NAMES[selected.defaultEffort] || selected.defaultEffort}</strong></span> : <span>支持档位</span>}
                       {levels.length > 0 ? <span className="dbw-level-list" aria-label="支持的推理档位">{levels.map(level => <span className="dbw-chip" key={level}>{EFFORT_NAMES[level] || level}</span>)}</span> : null}
                     </div> : null}
                     <ModelLimitsEditor key={selected.id} model={selected} saving={!!busyModel}
@@ -1763,7 +1762,7 @@ export function DoubaoWorkSection(props = {}) {
         {tab === 'diagnostics' ? <>
           <section className="dbw-card dbw-settings-card dbw-diag-card">
             <div className="dbw-card-head">
-            <div><h3>运行状态</h3><p className="dbw-card-sub">豆包工作 v0.1.12 · 官方 CLI 与网页版独立连接。</p></div>
+            <div><h3>运行状态</h3><p className="dbw-card-sub">豆包工作 v0.1.13 · 官方 CLI 与网页版独立连接。</p></div>
               <div className="dbw-card-actions">
                 <button type="button" className="dbw-btn dbw-btn--small dbw-btn--ghost" onClick={() => window.open(GITHUB_URL, '_blank', 'noopener,noreferrer')}>GitHub <ExternalIcon size={13} /></button>
               </div>

@@ -1049,7 +1049,7 @@ export class AccountManager {
     }
     return {
       ok: true,
-      version: '0.1.12',
+      version: '0.1.13',
       channels: { ...this.settings.channels },
       loggedIn: this.hasAccount(),
       account: this.getPublicAccount(),
